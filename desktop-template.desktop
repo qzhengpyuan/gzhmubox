@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=Office;Utility;
+Comment=广医box —— 全校通知聚合、门户与校园网工具
+Exec=gzhmubox
+Icon=gzhmubox
+Name=广医box
+GenericName=广医box
+Terminal=false
+Type=Application
+StartupWMClass=gzhmubox

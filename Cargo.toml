@@ -1,0 +1,52 @@
+[package]
+name = "gzhmubox"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "gzhmubox"
+path = "src/lib.rs"
+# Android/iOS 需要 staticlib/cdylib；桌面仍用 rlib
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "gzhmubox"
+path = "src/main.rs"
+
+[dependencies]
+aes = "0.8"
+base64 = "0.22"
+anyhow = "1.0.104"
+cfb-mode = "0.8"
+chrono = { version = "0.4.45", features = ["serde"] }
+encoding_rs = "0.8.44"
+# 自助服务的验证码是 PNG，识别前要先解码 + 放大 + 二值化；只用到 zlib 解压这一层
+flate2 = "1.1"
+hex = "0.4"
+# Android 的 app 进程执行不了 ip/nmcli，用 getifaddrs 直接读网卡与地址
+libc = "0.2.191"
+rand = "0.8"
+regex = "1.13.1"
+rsa = "0.9"
+reqwest = { version = "0.13.5", features = ["blocking", "gzip"] }
+rusqlite = { version = "0.41.1", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+# 打开外部链接/文件：桌面走系统打开器，Android 走 ACTION_VIEW
+# 原来直接 spawn xdg-open，在手机上必然失败
+tauri-plugin-opener = "2"
+tokio = { version = "1.54.1", features = ["time", "macros", "rt-multi-thread"] }
+
+# 桌面端单实例：第二份进程把已有窗口叫到前台后退出；手机端是多实例语义，不挂。
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2.5.5"
+
+# Android 上不用系统的 rustls-platform-verifier（需要 JNI 初始化），只在这两个平台上加
+[target.'cfg(target_os = "android")'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+webpki-roots = "1"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<title>广医box</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- 左侧边栏：消息 / 服务 / 校园网 -->
+  <aside class="sidebar">
+    <div class="sb-top">
+      <span class="sb-logo" role="img" aria-label="广医盒">
+        <svg viewBox="64.637 73.396 76.922 76.922" aria-hidden="true">
+          <path fill="currentColor"
+       d="m 129.74059,113.67323 c -1.00154,13.78197 -12.50103,24.65528 -26.54088,24.65528 -14.698839,0 -26.612849,-11.91648 -26.612849,-26.61179 0,-6.17325 2.10185,-11.855087 5.62892,-16.369232 2.10502,4.157135 12.63227,24.945262 12.84993,25.304742 2.65042,-1.32327 7.651399,-9.59908 7.933619,-10.84509 L 95.265731,94.624998 h -2.84056 l 8.023219,16.146982 -0.723899,1.08374 -8.71573,-17.230722 h -1.44709 l 9.31863,18.556102 -0.72179,0.96556 -9.76136,-19.521662 h -1.80763 l 10.60414,20.847752 -0.88335,0.88335 -10.92588,-21.731102 h -2.58269 c 4.88174,-5.81977 12.20647,-9.52041 20.397969,-9.52041 13.38156,0 24.45455,9.87531 26.33097,22.736162 h 4.07706 C 131.641,92.743638 118.7311,81.088218 103.09846,81.088218 c -16.992949,0 -30.768929,13.77526 -30.768929,30.767502 0,16.99366 13.77598,30.77068 30.768929,30.77068 17.85126,0 31.87806,-15.08724 30.69978,-32.85736 -5.91397,0 -12.46893,0.35701 -18.20651,0 0.0801,-0.34079 2.00942,-8.55733 7.39246,-15.144042 -0.61983,-0.005 -10.88672,-0.0801 -12.17189,0 -3.90419,3.68653 -4.49968,9.881652 -7.15081,16.910752 -1.70815,4.53178 -5.112809,9.02758 -10.684929,13.05313 0,0 14.460709,0.0653 15.104179,0 2.40982,-1.56598 5.94501,-7.51064 6.34541,-11.0049 1.12431,0.0416 15.28445,0.0892 15.31444,0.0892" />
+        </svg>
+      </span>
+    </div>
+    <nav class="sb-nav">
+      <button class="sb-item active" data-sec="home">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.6 12 3.5l8.5 7.1"/><path d="M5.8 9.6V20.5h12.4V9.6"/><path d="M10 20.5v-5.6h4v5.6"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="sb-item" data-sec="msg">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H7l-3 3z"/></svg>
+        <span>消息</span>
+      </button>
+      <button class="sb-item" data-sec="svc">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>
+        <span>教务</span>
+      </button>
+      <button class="sb-item" data-sec="card">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/><path d="M6 15h4"/></svg>
+        <span>校园卡</span>
+      </button>
+      <button class="sb-item" data-sec="net">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/></svg>
+        <span>校园网</span>
+      </button>
+
+    </nav>
+  </aside>
+
+  <!-- 右侧内容区 -->
+  <div class="content">
+
+    <!-- 顶栏：左边当前区名，右边设置 -->
+    <header class="topbar">
+      <div class="tb-title" id="tb-title">消息</div>
+      <div class="tb-right">
+        <div class="tb-actions" id="tb-actions">
+          <div class="seacts" data-sec="home">
+            <span class="pill" id="home-pill"><span class="dot"></span><span class="txt">—</span></span>
+            <span class="stamp" id="home-stamp"></span>
+            <button id="btn-home-refresh" class="iconbtn" title="刷新">↻</button>
+          </div>
+          <div class="seacts" data-sec="msg">
+            <button id="btn-refresh" class="iconbtn" title="刷新">↻</button>
+          </div>
+          <div class="seacts" data-sec="svc">
+            <span class="pill" id="edu-state"><span class="dot"></span><span class="txt">未登录</span></span>
+            <span class="stamp" id="edu-stamp"></span>
+            <button id="btn-edu-refresh" class="iconbtn" title="刷新">↻</button>
+          </div>
+          <div class="seacts" data-sec="card">
+            <span class="pill" id="card-state"><span class="dot"></span><span class="txt">未查询</span></span>
+            <span class="stamp" id="card-stamp"></span>
+            <button id="btn-card-refresh" class="iconbtn" title="刷新">↻</button>
+          </div>
+          <div class="seacts" data-sec="net">
+            <span class="pill" id="net-pill"><span class="dot" id="net-dot"></span><span class="txt" id="net-state">未检测</span></span>
+            <span class="stamp" id="net-stamp"></span>
+            <button id="btn-net-refresh" class="iconbtn" title="刷新">↻</button>
+          </div>
+        </div>
+        <button class="tb-btn" id="btn-settings" title="设置">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ========== 首页（校园公开信息） ========== -->
+    <section class="sec" id="sec-home" hidden>
+      <header class="sechead acc-head">
+        <nav class="acc-tabs" id="home-tabs">
+          <button class="acc-tab active" data-htab="today">今天</button>
+          <button class="acc-tab" data-htab="school">校园</button>
+        </nav>
+      </header>
+      <div class="accbody">
+        <div class="hpane" id="home-pane-today">
+          <div class="todaygrid">
+            <div class="card">
+              <div class="cardline sp">
+                <span class="hometoday" id="home-date">—</span>
+                <span class="hint" id="home-week"></span>
+              </div>
+              <div id="home-today" class="homelist"></div>
+            </div>
+            <div class="card">
+              <div class="cardline sp"><span>明天</span><span class="hint" id="home-tmr-when"></span></div>
+              <div id="home-tmr" class="homelist"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="cardline sp"><span>最新通知</span></div>
+            <div id="home-news" class="newslist hint">正在读取…</div>
+          </div>
+          <div class="card">
+            <div class="cardline sp"><span>图书馆开放时间</span><span class="hint" id="home-lib-when"></span></div>
+            <div id="home-lib" class="hint">正在读取…</div>
+          </div>
+        </div>
+        <div class="hpane" id="home-pane-school" hidden>
+          <div class="card">
+            <div class="cardline sp"><span>校园地图</span><span class="hint">点图放大</span></div>
+            <div id="home-maps" class="maplist"></div>
+
+          </div>
+          <div class="homegrid">
+            <div class="card">
+              <div class="cardline sp"><span>交通指引（两校区）</span></div>
+              <div id="home-transit" class="transitlist">正在读取…</div>
+            </div>
+            <div class="card">
+              <div class="cardline sp"><span>校历</span><span class="hint" id="home-cal-term"></span></div>
+              <div id="home-cal" class="hint">正在读取…</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="cardline sp">
+              <span>常用电话</span>
+              <span class="hint"><input id="home-phone-q" class="phoneq" placeholder="搜部门或号码" autocomplete="off"></span>
+            </div>
+            <div id="home-phones" class="phonelist">正在读取…</div>
+          </div>
+          <div class="card">
+            <div class="cardline sp">
+              <span>学校网站</span>
+              <span class="hint"><input id="home-site-q" class="phoneq" placeholder="搜名称或网址" autocomplete="off"></span>
+            </div>
+            <div id="home-sites" class="sitelist hint">正在读取…</div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- ========== 消息 ========== -->
+    <section class="sec" id="sec-msg">
+      <header class="msghead">
+        <nav class="views">
+          <button class="view active" data-view="watch">我的订阅 <span class="badge" id="b-watch"></span></button>
+          <button class="view" data-view="all">广医信息</button>
+        </nav>
+      </header>
+
+      <div class="bar">
+        <div class="q">
+          <input id="q" type="text" placeholder="搜索标题…" autocomplete="off">
+          <select id="scope" class="chip-sel" title="搜索范围">
+            <option value="title">标题</option>
+            <option value="full">全文</option>
+          </select>
+        </div>
+        <select id="days">
+          <option value="0">全部时间</option>
+          <option value="1">今天</option>
+          <option value="3">近 3 天</option>
+          <option value="7">近 7 天</option>
+          <option value="30">近 30 天</option>
+        </select>
+        <select id="site"><option value="">全部站点</option></select>
+      </div>
+
+      <main class="lists">
+        <div class="listwrap" id="listwrap">
+          <table class="grid">
+            <colgroup></colgroup>
+            <thead></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty" id="empty" hidden></div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ========== 正文详情面板（只在消息区出现） ========== -->
+    <section class="detail" id="detail" hidden>
+      <div class="dhead">
+        <div class="dtitle" id="d-title"></div>
+        <div class="dacts">
+          <button id="btn-open-web">浏览器打开</button>
+          <button id="btn-close-detail">收起</button>
+        </div>
+      </div>
+      <article class="dbody" id="d-body"></article>
+      <div class="dattach" id="d-attach" hidden>
+        <div class="dattach-head">
+          <span>附件</span>
+        </div>
+        <div class="dattach-list" id="d-attach-list"></div>
+      </div>
+    </section>
+
+    <!-- ========== 服务（教务） ========== -->
+    <section class="sec" id="sec-svc" hidden>
+      <header class="sechead acc-head">
+        <nav class="acc-tabs" id="edu-tabs">
+          <button class="acc-tab active" data-etab="kb">课表</button>
+          <button class="acc-tab" data-etab="cj">成绩</button>
+          <button class="acc-tab" data-etab="ks">考试</button>
+          <span class="taboff" title="开发中"><button class="acc-tab" data-etab="xk" disabled>选课</button></span>
+          <button class="acc-tab" data-etab="xj">学籍</button>
+        </nav>
+      </header>
+      <div class="accbody">
+        <div class="card" id="sso-card">
+          <div class="cardline sp">
+            <span>统一身份认证</span>
+            <span class="hint" id="sso-msg2"></span>
+          </div>
+          <div class="ssoform" id="sso-form">
+            <input id="sso-account" placeholder="学号 / 工号" autocomplete="username">
+            <input id="sso-password" type="password" placeholder="密码" autocomplete="current-password">
+            <div class="caprow">
+              <input id="sso-captcha" placeholder="验证码" autocomplete="off">
+              <img id="sso-capimg" alt="验证码" title="点一下换一张">
+              <button id="btn-sso-refresh" class="mini">换一张</button>
+            </div>
+            <label class="remember"><input type="checkbox" id="sso-remember"> 记住账号密码</label>
+            <div class="ssoacts">
+              <button id="btn-sso-submit" class="primary">登录</button>
+              <button id="btn-sso-out" class="mini">退出登录</button>
+            </div>
+            <div class="hint" id="sso-msg"></div>
+          </div>
+        </div>
+        <div class="edupanel" id="edu-panel">
+          <div class="edupane" id="edu-kb">
+            <div class="cardline sp">
+              <select id="edu-term"></select>
+              <div class="kbtools">
+                <span class="seg" id="edu-kb-view">
+                  <button data-v="grid" class="on">周课表</button>
+                  <button data-v="list">课程清单</button>
+                </span>
+                <button id="btn-edu-ics" class="mini">导出 .ics</button>
+              </div>
+            </div>
+            <div class="kbweek" id="edu-week-row">
+              <button id="edu-week-prev" class="mini" title="上一周">‹</button>
+              <select id="edu-week"></select>
+              <button id="edu-week-next" class="mini" title="下一周">›</button>
+              <button id="edu-week-now" class="mini">本周</button>
+              <label class="kbonly"><input type="checkbox" id="edu-kb-only" checked> 只看本周</label>
+              <span class="hint" id="edu-kb-hint"></span>
+            </div>
+            <div id="edu-kb-grid"></div>
+            <div id="edu-kb-list" hidden></div>
+            <div id="edu-kb-detail" hidden></div>
+          </div>
+          <div class="edupane" id="edu-cj" hidden>
+            <div class="card">
+              <div class="cardline sp">
+                <span>学业汇总</span>
+                <span class="hint" id="me-note"></span>
+              </div>
+              <div id="me-sum" class="usage"></div>
+            </div>
+            <div class="card">
+              <div class="cardline sp"><span>学分进度</span><span class="hint" id="me-plan-note"></span></div>
+              <div id="me-plan" class="plans"></div>
+            </div>
+            <div class="card">
+              <div class="cardline sp"><span>分学期汇总</span></div>
+              <div id="me-terms"></div>
+            </div>
+            <div class="card">
+              <div class="cardline sp"><span>挂科 / 缺考</span></div>
+              <div id="me-fails"></div>
+            </div>
+            <div class="card">
+              <div class="cardline sp"><span>成绩明细</span><span class="hint" id="edu-cj-hint"></span></div>
+              <div id="edu-cj-list"></div>
+            </div>
+          </div>
+          <div class="edupane" id="edu-ks" hidden></div>
+          <div class="edupane" id="edu-xk" hidden></div>
+          <div class="edupane" id="edu-xj" hidden></div>
+        </div>
+        <div class="portalwrap" id="portal-card" hidden></div>
+        <div class="vpnwrap" id="vpn-groups" hidden></div>
+      </div>
+    </section>
+
+    <!-- ========== 校园卡 ========== -->
+    <section class="sec" id="sec-card" hidden>
+      <div class="svcbody">
+        <div class="card" id="android-card-note" hidden>
+          <div class="hint">手机端不能读取微信小程序会话；电费与校园卡请在电脑端查。</div>
+        </div>
+        <div class="card" id="powercfg-card">
+          <div class="form powercfg">
+            <label>学号 <input id="power-sno" type="text" autocomplete="off" placeholder="20XXXXXXXX"></label>
+            <label>校区
+              <select id="power-area">
+                <option value="1">番禺校区</option>
+                <option value="2">越秀校区</option>
+              </select>
+            </label>
+            <label>楼栋 <select id="power-building"></select></label>
+            <label>房间 <input id="power-room" type="text" autocomplete="off" placeholder="如 301"></label>
+            <button id="btn-power-save" class="mini">保存</button>
+          </div>
+          <div class="hint" id="power-cfg-msg"></div>
+        </div>
+        <div class="card" id="session-card">
+          <div class="cardline sp">
+            <span>微信会话</span>
+            <span class="hint" id="session-when"></span>
+          </div>
+          <div class="hint" id="session-info">检测中…</div>
+          <div class="form">
+            <button id="btn-session-connect" class="mini">连接微信</button>
+
+          </div>
+        </div>
+
+        <div class="card" id="ident-card">
+          <div class="cardline sp">
+            <span>校园卡</span>
+            <span class="hint" id="ident-when">未查询</span>
+          </div>
+          <div class="powerrow">
+            <span class="powerbal" id="ident-bal">—</span>
+            <span class="hint" id="ident-sub">卡内余额</span>
+          </div>
+          <div class="hint" id="ident-info"></div>
+          <div class="hint" id="ident-month"></div>
+        </div>
+
+        <div class="card" id="power-card">
+          <div class="cardline sp">
+            <span>宿舍电费</span>
+            <span class="hint" id="power-when">未查询</span>
+          </div>
+          <div class="powerrow">
+            <span class="powerbal" id="power-bal">—</span>
+            <span class="hint" id="power-sub"></span>
+            <button id="btn-power-refresh" class="mini">刷新</button>
+          </div>
+          <div class="powerchart" id="power-chart"></div>
+          <div class="hint" id="power-hint"></div>
+        </div>
+
+        <div class="card" id="net-card">
+          <div class="cardline sp">
+            <span>网费</span>
+            <span class="hint" id="net-when">未查询</span>
+          </div>
+          <div class="powerrow">
+            <span class="powerbal" id="net-bal">—</span>
+            <span class="hint" id="net-sub"></span>
+          </div>
+          <div class="hint" id="net-info"></div>
+        </div>
+
+        <div class="card">
+          <div class="cardline sp">
+            <span>最近账单</span>
+            <span class="hint" id="bill-when">未查询</span>
+          </div>
+          <div class="bills" id="bill-list"><div class="hint">查最近 30 天的流水</div></div>
+        </div>
+
+
+        <div class="card" id="secure-card">
+          <div class="cardline sp">
+            <span>挂失 / 解挂 / 改密码</span>
+            <span class="hint" id="secure-msg"></span>
+          </div>
+          <div class="form">
+            <label>卡密码 <input id="secure-pwd" type="password" autocomplete="off" placeholder="6 位卡密码"></label>
+            <button id="btn-sec-check" class="mini">校验</button>
+            <button id="btn-sec-lost" class="mini">挂失</button>
+            <button id="btn-sec-unlost" class="mini">解挂</button>
+          </div>
+          <div class="form">
+            <label>新密码 <input id="secure-new" type="password" autocomplete="off" placeholder="新 6 位密码"></label>
+            <button id="btn-sec-pwd" class="mini">修改密码</button>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 校园网 ========== -->
+    <section class="sec" id="sec-net" hidden>
+      <header class="sechead acc-head">
+        <nav class="acc-tabs" id="net-tabs">
+          <button class="acc-tab active" data-atab="net">校园网</button>
+          <button class="acc-tab" data-atab="overview">概览</button>
+          <button class="acc-tab" data-atab="bill">账单记录</button>
+          <button class="acc-tab" data-atab="account">设备与安全</button>
+        </nav>
+      </header>
+      <div class="accbody">
+       <div class="accpanel" id="net-pane">
+        <div class="card">
+          <div class="form">
+            <label>学号 <input id="net-account" type="text" autocomplete="off" placeholder="20XXXXXXXX"></label>
+            <label>密码 <input id="net-password" type="password" autocomplete="off"></label>
+            <label class="cb"><input id="net-remember" type="checkbox"> 记住</label>
+            <label class="cb"><input id="net-auto" type="checkbox"> 掉线自动重登</label>
+            <button id="btn-net-login" class="primary">登录</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="cardline sp">
+            <span>网络体检</span>
+            <span class="hint" id="net-diag-when">未检测</span>
+          </div>
+          <div id="net-diag" class="usage"><div class="hint">检测中…</div></div>
+          <div class="form">
+            <button id="btn-net-diag">检查网络</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="cardline sp">
+            <span>流量与余额</span>
+          </div>
+          <div id="net-usage" class="usage"><div class="hint">未认证</div></div>
+        </div>
+        <div class="card">
+          <div class="cardline sp">
+            <span>我的在线设备</span>
+          </div>
+          <div id="net-devices" class="devices"></div>
+
+        </div>
+        <div class="card">
+          <div class="cardline sp">
+            <span>上线记录</span>
+          </div>
+          <div id="net-records" class="devices"></div>
+        </div>
+
+       </div><!-- /net-pane 校园网 -->
+
+
+        <!-- 未登录时显示的登录卡 -->
+        <div class="card" id="acc-login" hidden>
+          <div class="cardline sp">
+            <span><span class="dot" id="acc-login-dot"></span> 自助服务未登录</span>
+
+          </div>
+          <div class="accform">
+            <label>学号 <input id="acc-account" type="text" autocomplete="username" placeholder="学号"></label>
+            <label>密码 <input id="acc-password" type="password" autocomplete="current-password" placeholder="密码"></label>
+            <label>验证码 <input id="acc-captcha" type="text" autocomplete="off" placeholder="4 位"></label>
+            <img id="acc-capimg" alt="验证码" title="点一下换一张">
+            <button id="btn-acc-cap" class="mini">换一张</button>
+            <button id="btn-acc-login" class="primary">登录</button>
+          </div>
+          <div class="accmsg" id="acc-login-msg" hidden></div>
+
+        </div>
+
+        <!-- 1. 概览 -->
+        <div class="accpanel" id="acc-overview">
+          <div class="card">
+            <div class="cardline sp">
+              <span><span class="dot" id="acc-dot"></span> <b id="acc-o-state">未登录</b></span>
+              <span class="hint" id="acc-o-account"></span>
+            </div>
+            <div class="accgrid" id="acc-o-grid">
+              <div class="hint">正在读取账号状态…</div>
+            </div>
+            <div class="accacts">
+              <button id="btn-acc-relogin" class="mini">重新登录</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 用量 -->
+        <div class="accpanel" id="acc-usage" hidden>
+          <div class="accbar">
+            <label>起始 <input id="acc-u-start" type="date"></label>
+            <label>截止 <input id="acc-u-end" type="date"></label>
+            <label>MAC <input id="acc-u-mac" type="text" autocomplete="off" placeholder="过滤本页/导出"></label>
+            <button id="btn-acc-u-30" class="mini">近 30 天</button>
+            <button id="btn-acc-u-q" class="primary">查询</button>
+            <button id="btn-acc-u-export" class="mini">导出 CSV</button>
+            <span class="hint" id="acc-u-msg" hidden></span>
+          </div>
+          <div class="acc-tblwrap">
+            <table class="grid acc-tbl" id="acc-u-table">
+              <colgroup>
+                <col style="width:165px"><col style="width:165px"><col style="width:110px">
+                <col style="width:100px"><col style="width:100px"><col style="width:100px">
+                <col style="width:140px"><col style="width:130px"><col style="width:90px">
+              </colgroup>
+              <thead><tr>
+                <th>登录时间</th><th>下线时间</th><th>时长</th><th>流量</th>
+                <th>上行</th><th>下行</th><th>MAC</th><th>NAS</th><th>金额</th>
+              </tr></thead>
+              <tbody id="acc-u-rows"></tbody>
+            </table>
+          </div>
+          <div class="accpager" id="acc-u-pager"></div>
+        </div>
+
+        <!-- 3. 账单 -->
+        <div class="accpanel" id="acc-bill" hidden>
+          <div class="accbar">
+            <label>年份 <select id="acc-b-year"></select></label>
+            <button id="btn-acc-b-q" class="primary">查询</button>
+            <button id="btn-acc-b-export" class="mini">导出账单 CSV</button>
+            <span class="hint" id="acc-b-msg" hidden></span>
+          </div>
+          <div class="accstats" id="acc-b-sum"></div>
+          <div class="acc-tblwrap">
+            <table class="grid acc-tbl">
+              <colgroup>
+                <col style="width:170px"><col style="width:170px"><col>
+                <col style="width:100px"><col style="width:110px"><col style="width:110px">
+              </colgroup>
+              <thead><tr><th>开始</th><th>结束</th><th>套餐</th><th>金额</th><th>时长</th><th>流量</th></tr></thead>
+              <tbody id="acc-b-rows"></tbody>
+            </table>
+          </div>
+          <div class="accsub"><span>充值与缴费明细</span><button id="btn-acc-p-export" class="mini">导出 CSV</button><span class="hint" id="acc-p-msg" hidden></span></div>
+          <div class="acc-tblwrap">
+            <table class="grid acc-tbl">
+              <colgroup><col style="width:180px"><col style="width:120px"><col style="width:120px"><col></colgroup>
+              <thead><tr><th>时间</th><th>金额</th><th>方式</th><th>说明</th></tr></thead>
+              <tbody id="acc-p-rows"></tbody>
+            </table>
+          </div>
+          <div class="accpager" id="acc-p-pager"></div>
+        </div>
+
+        <!-- 4. 设备 -->
+        <div class="accpanel" id="acc-device" hidden>
+          <div class="accbar">
+            <button id="btn-acc-d-q" class="mini">刷新设备</button>
+            <span class="hint" id="acc-d-msg" hidden></span>
+          </div>
+          <div class="acc-tblwrap">
+            <table class="grid acc-tbl">
+              <colgroup>
+                <col style="width:190px"><col style="width:180px"><col style="width:180px">
+                <col style="width:150px"><col style="width:100px">
+              </colgroup>
+              <thead><tr><th>MAC</th><th>备注</th><th>绑定时间</th><th>IP</th><th>操作</th></tr></thead>
+              <tbody id="acc-d-rows"></tbody>
+            </table>
+          </div>
+          <p class="hint">解绑立即生效：该设备下次上网要重新绑定并认证。</p>
+        </div>
+
+
+        <!-- 7. 记录：业务办理流水（换购/储值/报停/复通/改资料） -->
+        <div class="accpanel" id="acc-record" hidden>
+          <div class="accbar">
+            <label>起始 <input id="acc-r-start" type="date"></label>
+            <label>截止 <input id="acc-r-end" type="date"></label>
+            <button id="btn-acc-r-7" class="mini">近 7 天</button>
+            <button id="btn-acc-r-30" class="mini">近 30 天</button>
+            <button id="btn-acc-r-q" class="primary">查询</button>
+            <button id="btn-acc-r-export" class="mini">导出 CSV</button>
+            <span class="hint" id="acc-r-msg" hidden></span>
+          </div>
+          <div class="acc-tblwrap">
+            <table class="grid acc-tbl">
+              <colgroup><col style="width:190px"><col style="width:160px"><col></colgroup>
+              <thead><tr><th>办理时间</th><th>业务</th><th>备注</th></tr></thead>
+              <tbody id="acc-r-rows"></tbody>
+            </table>
+          </div>
+          <div class="accbar">
+            <button id="btn-acc-r-prev" class="mini">上一页</button>
+            <span class="hint" id="acc-r-page">第 1 页</span>
+            <button id="btn-acc-r-next" class="mini">下一页</button>
+          </div>
+          <p class="hint">站点一次最多给 10 条，翻页按办理时间倒序。充值走微信小程序，充完这里会多一条「增减储值」。</p>
+        </div>
+
+        <!-- 5. 安全 -->
+        <div class="accpanel" id="acc-security" hidden>
+          <div class="card">
+            <div class="cardline"><span>修改登录密码</span></div>
+            <div class="accform">
+              <label>原密码 <input id="acc-pw-old" type="password" autocomplete="off"></label>
+              <label>新密码 <input id="acc-pw-new" type="password" autocomplete="off"></label>
+              <label>确认新密码 <input id="acc-pw-confirm" type="password" autocomplete="off"></label>
+              <button id="btn-acc-pw" class="primary">修改</button>
+            </div>
+            <p class="hint">改完校园网登录密码可能一起变，应用里保存的密码会失效；改完请到「校园网」区重新保存。</p>
+            <div class="accmsg" id="acc-pw-msg" hidden></div>
+          </div>
+          <div class="card">
+            <div class="cardline"><span>密保问题</span></div>
+            <div class="accform">
+              <label>当前密码 <input id="acc-q-pw" type="password" autocomplete="off"></label>
+            </div>
+            <div class="accq" id="acc-q-list"></div>
+            <div class="accacts"><button id="btn-acc-q" class="primary">保存密保</button></div>
+            <p class="hint">三组问答用于找回密码；保存后会覆盖原有的密保设置。</p>
+            <div class="accmsg" id="acc-q-msg" hidden></div>
+          </div>
+          <div class="card">
+            <div class="cardline"><span>绑定邮箱</span></div>
+            <div class="accform">
+              <input id="acc-email" type="text" autocomplete="off" placeholder="name@example.com">
+              <button id="btn-acc-email" class="primary">发送验证邮件</button>
+            </div>
+            <p class="hint">学校会给这个邮箱发验证邮件，点邮件里的链接后绑定才生效。</p>
+            <div class="accmsg" id="acc-email-msg" hidden></div>
+          </div>
+        </div>
+
+        <!-- 6. 办理 -->
+        <div class="accpanel" id="acc-service" hidden>
+          <div class="card">
+            <div class="cardline sp"><span>账号报停</span><span class="hint" id="acc-stop-msg" hidden></span></div>
+            <div class="accform">
+              <select id="acc-stop-mode">
+                <option value="1">立即报停</option>
+                <option value="2">预约报停（本周期结束后）</option>
+              </select>
+              <label>预约日期 <input id="acc-stop-date" type="date"></label>
+              <button id="btn-acc-stop">报停</button>
+              <button id="btn-acc-undo-stop" class="mini">撤销报停</button>
+            </div>
+            <p class="hint">立即报停会当场断网并停止计费；预约报停在当前计费周期结束后生效。日期留空按学校默认周期处理。</p>
+          </div>
+          <div class="card">
+            <div class="cardline sp"><span>账号复通</span><span class="hint" id="acc-reopen-msg" hidden></span></div>
+            <div class="accform">
+              <select id="acc-reopen-mode">
+                <option value="1">立即复通</option>
+                <option value="2">预约复通</option>
+              </select>
+              <label>预约日期 <input id="acc-reopen-date" type="date"></label>
+              <button id="btn-acc-reopen">复通</button>
+              <button id="btn-acc-undo-reopen" class="mini">撤销复通</button>
+            </div>
+            <p class="hint">复通后账号恢复上网，按当前套餐继续计费。</p>
+          </div>
+          <div class="card">
+            <div class="cardline sp"><span>换购套餐</span><span class="hint" id="acc-ex-msg" hidden></span></div>
+            <div class="accform">
+              <select id="acc-ex-plan"><option value="">（登录后从换购页读取套餐）</option></select>
+              <label>验证码 <input id="acc-ex-captcha" type="text" autocomplete="off" placeholder="4 位"></label>
+              <img id="acc-ex-capimg" alt="验证码" title="点一下换一张">
+              <button id="btn-acc-ex-cap" class="mini">换一张</button>
+              <button id="btn-acc-exchange" class="primary">换购</button>
+            </div>
+            <p class="hint">换购从账号余额扣费，立即生效，不可退；验证码看不清就点图换一张。</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+
+
+
+    <!-- ========== 设置 ========== -->
+    <section class="sec" id="sec-settings" hidden>
+      <div class="svcbody settingsbody">
+
+        <div class="setgroup">
+          <div class="setgroup-title">主题</div>
+          <div class="themes">
+            <button class="themeopt" data-theme="dark">
+              <span class="swatch swatch-dark"></span>
+              <span class="tname">黑色</span>
+            </button>
+            <button class="themeopt" data-theme="paper">
+              <span class="swatch swatch-paper"></span>
+              <span class="tname">白色</span>
+            </button>
+            <button class="themeopt" data-theme="ink">
+              <span class="swatch swatch-ink"></span>
+              <span class="tname">墨黑</span>
+            </button>
+            <button class="themeopt" data-theme="sepia">
+              <span class="swatch swatch-sepia"></span>
+              <span class="tname">泛黄</span>
+            </button>
+            <button class="themeopt" data-theme="forest">
+              <span class="swatch swatch-forest"></span>
+              <span class="tname">松绿</span>
+            </button>
+            <button class="themeopt" data-theme="night-blue">
+              <span class="swatch swatch-night-blue"></span>
+              <span class="tname">夜蓝</span>
+            </button>
+          </div>
+
+        </div>
+
+        <div class="setgroup">
+          <div class="setgroup-title">已保存的账号</div>
+          <p class="hint">密码存在本机 <code>~/.config/gzhmubox/credentials.json</code>（600）。</p>
+          <div id="cred-list" class="credlist"><div class="hint">读取中…</div></div>
+          <div class="kwactions">
+            <button id="btn-cred-clear-all">全部清除</button>
+          </div>
+        </div>
+
+        <div class="setgroup">
+          <div class="setgroup-title">订阅关键词</div>
+          <p class="hint">每组一行一个词，组可以单独关掉。词前面加 <code>+</code> 表示必需、
+            <code>-</code> 表示排除，不带前缀的多个词之间是「任一命中」。</p>
+          <div id="kw-groups" class="kwgroups"></div>
+          <div class="kwactions">
+            <button id="btn-add-kw-group">新增分组</button>
+            <button id="btn-reset-kw">恢复默认</button>
+            <button id="btn-save-kw" class="primary">保存</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 底部状态栏 -->
+  <footer class="status">
+    <span id="st-left">就绪</span>
+    <span id="st-right"></span>
+  </footer>
+  <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

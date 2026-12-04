@@ -1,0 +1,30 @@
+# 构建产物
+target
+tmp/
+*.log
+
+# Android 构建产物（gen/android 工程本身要提交，产物不提交）
+gen/android/.gradle/
+gen/android/build/
+gen/android/app/build/
+gen/android/app/src/main/jniLibs/
+gen/android/app/.cxx/
+gen/android/local.properties
+gen/android/keystore.properties
+
+# 签名与凭据
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.env
+.env.*
+.dsh/
+
+# 本地开发资料，不随仓库发布
+/HISTORY.md
+/PLAN.md
+/examples/
+/设计稿/
+/icons/themes/
