@@ -1468,15 +1468,162 @@ async fn cmd_edu_personal() -> Result<Resp<gzhmubox::edu::Personal>, String> {
     })
 }
 
+/// 选课列表。force 只给自检与界面上的 ↻ 用：进页签默认吃本地快照，省一次真请求。
 #[tauri::command]
-async fn cmd_edu_pick() -> Resp<gzhmubox::edu::Pick> {
+async fn cmd_xk_list(
+    batch: String,
+    query: Option<gzhmubox::xk::Query>,
+    force: Option<bool>,
+) -> Resp<gzhmubox::xk::SelectSheet> {
     if !gzhmubox::edu::session_ready() {
         return err("还没登录教务");
     }
-    match gzhmubox::edu::pick().await {
+    match gzhmubox::xk::list(&batch, query.unwrap_or_default(), force.unwrap_or(false)).await {
         Ok(v) => ok(v),
         Err(e) => err(e),
     }
+}
+
+/// 选 / 退一门（或多门）课。一次点击只发一次请求，不并发、不重试。
+#[tauri::command]
+async fn cmd_xk_submit(
+    app: tauri::AppHandle,
+    batch: String,
+    ids: Vec<String>,
+    pick: bool,
+) -> Resp<String> {
+    if !gzhmubox::edu::session_ready() {
+        return err("还没登录教务");
+    }
+    match gzhmubox::xk::submit(&batch, &ids, pick).await {
+        Ok(v) => {
+            // 选完课表会变：把课表与学分进度缓存打掉，免得还显示旧的。
+            let _ = &app;
+            gzhmubox::edu::drop_schedule_cache();
+            ok(v)
+        }
+        Err(e) => err(e),
+    }
+}
+
+/// 这一轮已选上的课（读「选课结果」表的旧接口：/xkgl/xsxkjgcx）。
+#[tauri::command]
+async fn cmd_xk_picked() -> Resp<Vec<Vec<String>>> {
+    if !gzhmubox::edu::session_ready() {
+        return err("还没登录教务");
+    }
+    match gzhmubox::edu::picked().await {
+        Ok(v) => ok(v),
+        Err(e) => err(e),
+    }
+}
+
+/// 导入课程表：原生选文件框 → 读 .xlsx。data 为 None 表示用户取消了。
+#[tauri::command]
+async fn cmd_xk_import(app: tauri::AppHandle) -> Resp<Option<gzhmubox::xkplan::ImportPreview>> {
+    let r = tauri::async_runtime::spawn_blocking(move || -> Result<Option<gzhmubox::xkplan::ImportPreview>, String> {
+        use tauri_plugin_dialog::DialogExt as _;
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter("Excel 表格", &["xlsx", "xls"])
+            .blocking_pick_file();
+        let Some(fp) = picked else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("路径无效：{e}"))?;
+        let bytes = std::fs::read(&path).map_err(|e| format!("读文件失败：{e}"))?;
+        let name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        gzhmubox::xkplan::import_preview(&bytes, &name).map(Some)
+    })
+    .await;
+    match r {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => err(e),
+        Err(e) => err(e),
+    }
+}
+
+/// 读抢课计划（含上次运行状态与日志）。
+#[tauri::command]
+async fn cmd_xk_plan() -> Resp<gzhmubox::xkplan::Plan> {
+    ok(gzhmubox::xkplan::load())
+}
+
+/// 存抢课计划：勾选的课、时段时间、两个开关都在这里落盘。
+#[tauri::command]
+async fn cmd_xk_plan_save(mut plan: gzhmubox::xkplan::Plan) -> Resp<gzhmubox::xkplan::Plan> {
+    plan.imported_at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+    match gzhmubox::xkplan::save(&plan).map(|_| gzhmubox::xkplan::load()) {
+        Ok(v) => ok(v),
+        Err(e) => err(e),
+    }
+}
+
+/// 从教务处通知正文里取时段，导入时省得手抄。
+#[tauri::command]
+async fn cmd_xk_notice(text: String) -> Resp<gzhmubox::xkplan::NoticeTimes> {
+    ok(gzhmubox::xkplan::notice_times(&text))
+}
+
+/// 立即查一轮：只读列表、认目标课，不提交。
+#[tauri::command]
+async fn cmd_xk_plan_peek() -> Resp<Vec<gzhmubox::xkplan::Attempt>> {
+    if let Err(e) = gzhmubox::xkplan::reachable() {
+        return err(e);
+    }
+    match gzhmubox::xkplan::peek().await {
+        Ok(v) => ok(v),
+        Err(e) => err(e),
+    }
+}
+
+/// 开始抢课：置 running 后交给后台任务，界面靠轮询 cmd_xk_plan 看日志。
+#[tauri::command]
+async fn cmd_xk_plan_start() -> Resp<String> {
+    if gzhmubox::xkplan::is_running() {
+        return err("已经有一轮在跑");
+    }
+    if let Err(e) = gzhmubox::xkplan::reachable() {
+        return err(e);
+    }
+    let mut p = gzhmubox::xkplan::load();
+    if p.targets.is_empty() {
+        return err("还没有勾选目标课程");
+    }
+    if p.windows.is_empty() {
+        return err("还没有填选课开放时间：先把学校通知里的时间导进来");
+    }
+    p.running = true;
+    p.done = false;
+    p.last_msg = "已开始".into();
+    p.last_at = chrono::Local::now().format("%m-%d %H:%M:%S").to_string();
+    if let Err(e) = gzhmubox::xkplan::save(&p) {
+        return err(e);
+    }
+    tauri::async_runtime::spawn(async move {
+        gzhmubox::xkplan::run(move |msg| {
+            let mut q = gzhmubox::xkplan::load();
+            q.last_msg = msg;
+            q.last_at = chrono::Local::now().format("%m-%d %H:%M:%S").to_string();
+            let _ = gzhmubox::xkplan::save(&q);
+        })
+        .await;
+    });
+    ok("已开始".to_string())
+}
+
+/// 停止：只置标志，循环自己收尾。
+#[tauri::command]
+async fn cmd_xk_plan_stop() -> Resp<String> {
+    gzhmubox::xkplan::stop();
+    let mut p = gzhmubox::xkplan::load();
+    p.running = false;
+    p.last_msg = "已停止".into();
+    p.last_at = chrono::Local::now().format("%m-%d %H:%M:%S").to_string();
+    let _ = gzhmubox::xkplan::save(&p);
+    ok("已停止".to_string())
 }
 
 #[tauri::command]
@@ -1948,7 +2095,16 @@ pub fn run() {
             cmd_campus_sites,
             cmd_edu_progress,
             cmd_edu_personal,
-            cmd_edu_pick,
+            cmd_xk_list,
+            cmd_xk_submit,
+            cmd_xk_picked,
+            cmd_xk_import,
+            cmd_xk_plan,
+            cmd_xk_plan_save,
+            cmd_xk_notice,
+            cmd_xk_plan_peek,
+            cmd_xk_plan_start,
+            cmd_xk_plan_stop,
             cmd_edu_slots,
             cmd_edu_timetable,
             cmd_edu_ics,

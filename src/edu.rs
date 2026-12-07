@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 /// 教务站点根（页面一律走 https；CAS 的 service 串却是 http，不要统一）。
-const BASE: &str = "https://jwgl.gzhmu.edu.cn/jsxsd";
+pub(crate) const BASE: &str = "https://jwgl.gzhmu.edu.cn/jsxsd";
 /// CAS 的 service 参数，必须与教务跳统一认证时送的一模一样。
 pub const SERVICE: &str = "http://jwgl.gzhmu.edu.cn/jsxsd/";
 
@@ -99,15 +99,6 @@ pub struct Slot {
     pub teacher: String,
     pub place: String,
     pub date: String,
-}
-
-/// 选课：可选轮次 + 已选课程。'
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct Pick {
-    /// 选课轮次（课组 / 阶段 / 时间），页面没开选课时是空的。
-    pub rounds: Vec<Vec<String>>,
-    /// 已选课程结果。
-    pub picked: Vec<Vec<String>>,
 }
 
 /// 教学进度整包：可选学期 + 课程列表。
@@ -785,10 +776,10 @@ pub struct Cached<T> {
     pub v: u32,
 }
 
-const CACHE_VERSION: u32 = 3;
+pub(crate) const CACHE_VERSION: u32 = 3;
 
 /// 没登录、或校外又没有 WebVPN 票：先去撞网络只会挂到超时，直接给缓存。
-fn offline() -> bool {
+pub(super) fn offline() -> bool {
     !session_ready() || (!crate::sso::campus_direct() && !crate::sso::vpn_ready())
 }
 
@@ -1063,6 +1054,41 @@ async fn plan_live() -> Result<Plan, String> {
     Ok(p)
 }
 
+/// 选课之后课表与学分进度都变了：把这两类缓存清掉，免得刷新还看到旧课。
+pub fn drop_schedule_cache() {
+    let d = cache_dir();
+    let Ok(rd) = std::fs::read_dir(&d) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with("cache-schedule-") || name == "cache-plan-all.json" || name.starts_with("cache-progress-") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// 这一轮选课已选上的课：「选课结果」表（/xkgl/xsxkjgcx）。
+pub async fn picked() -> Result<Vec<Vec<String>>, String> {
+    let (st, body) = crate::sso::fetch_page(&format!("{BASE}/xkgl/xsxkjgcx")).await?;
+    if st != 200 {
+        return Err(format!("选课结果页返回 HTTP {st}"));
+    }
+    if kicked(&body) {
+        return Err("教务会话已失效，请重新登录".into());
+    }
+    Ok(pick_rows(&body))
+}
+
+/// 选课结果表里可读的数据行：跳过表头、筛选下拉与「未查询到数据」这类占位行。
+fn pick_rows(html: &str) -> Vec<Vec<String>> {
+    head_rows(html)
+        .into_iter()
+        .filter(|c| c.len() >= 3)
+        .filter(|c| !c.iter().any(|x| x.contains("未查询到数据")))
+        .filter(|c| !c[0].contains("序号") && !c[0].contains("请选择") && !c[0].contains("--"))
+        .filter(|c| c.iter().filter(|x| !x.is_empty()).count() >= 2)
+        .collect()
+}
+
 fn plan_cache() -> Option<Cached<Plan>> {
     let c: Cached<Plan> = read_cached("plan", "all")?;
     if c.data.items.is_empty() {
@@ -1103,7 +1129,7 @@ fn read_cache<T: for<'de> serde::Deserialize<'de>>(kind: &str, term: &str) -> Op
 }
 
 /// 带版本的缓存读：版本不符就当没有（旧解析结果不能再拿来渲染）。
-fn read_cached<T: for<'de> serde::Deserialize<'de>>(kind: &str, term: &str) -> Option<Cached<T>> {
+pub(super) fn read_cached<T: for<'de> serde::Deserialize<'de>>(kind: &str, term: &str) -> Option<Cached<T>> {
     let c: Cached<T> = read_cache(kind, term)?;
     if c.v != CACHE_VERSION {
         return None;
@@ -1111,7 +1137,7 @@ fn read_cached<T: for<'de> serde::Deserialize<'de>>(kind: &str, term: &str) -> O
     Some(c)
 }
 
-fn write_cache<T: serde::Serialize>(kind: &str, term: &str, v: &T) {
+pub(super) fn write_cache<T: serde::Serialize>(kind: &str, term: &str, v: &T) {
     if let Ok(text) = serde_json::to_string(v) {
         let _ = std::fs::write(cache_path(kind, term), text);
     }
@@ -1591,32 +1617,9 @@ pub async fn timetable(term: &str) -> Result<Timetable, String> {
     Ok(Timetable { lessons, failed })
 }
 
-/// 选课：当前轮次 + 已选课程（学校没开选课时两边都是空的，不报错）。
-pub async fn pick() -> Result<Pick, String> {
-    let (st, list_html) = crate::sso::fetch_page(&format!("{BASE}/xsxk/xklc_list")).await?;
-    if st != 200 {
-        return Err(format!("选课页返回 HTTP {st}"));
-    }
-    let rounds = pick_rows(&list_html);
-    let (st2, picked_html) = crate::sso::fetch_page(&format!("{BASE}/xkgl/xsxkjgcx")).await?;
-    let picked = if st2 == 200 { pick_rows(&picked_html) } else { Vec::new() };
-    Ok(Pick { rounds, picked })
-}
-
-/// 选课页面里可读的数据行：跳过表头、筛选下拉和「未查询到数据」这类占位行。
-fn pick_rows(html: &str) -> Vec<Vec<String>> {
-    head_rows(html)
-        .into_iter()
-        .filter(|c| c.len() >= 3)
-        .filter(|c| !c.iter().any(|x| x.contains("未查询到数据")))
-        .filter(|c| !c[0].contains("序号") && !c[0].contains("请选择") && !c[0].contains("--"))
-        .filter(|c| c.iter().filter(|x| !x.is_empty()).count() >= 2)
-        .collect()
-}
-
 // ---------- 解析 ----------
 
-fn decode(s: &str) -> String {
+pub(super) fn decode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find('&') {
@@ -1664,7 +1667,7 @@ fn decode(s: &str) -> String {
     out
 }
 
-fn cell_text(raw: &str) -> String {
+pub(super) fn cell_text(raw: &str) -> String {
     // 去掉内联标签，保留文字（`<a>查看</a>` 之类）
     let mut out = String::new();
     let mut in_tag = false;
@@ -1681,7 +1684,7 @@ fn cell_text(raw: &str) -> String {
 }
 
 /// 把页面里的 `<tr>` 拆成一行行单元格文本（`<td>` 与 `<th>` 一视同仁）。
-fn table_rows(html: &str) -> Vec<Vec<String>> {
+pub(super) fn table_rows(html: &str) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut rest = html;
     while let Some(i) = rest.find("<tr") {
@@ -1785,7 +1788,7 @@ pub fn parse_grades(html: &str) -> Vec<Grade> {
 }
 
 /// 页面被甩回统一身份认证（教务用脚本跳转，不是 302）。
-fn kicked(html: &str) -> bool {
+pub(super) fn kicked(html: &str) -> bool {
     html.contains("cas/logout") || html.contains("cas/login")
 }
 
@@ -2354,19 +2357,6 @@ mod tests {
         assert_eq!(sl.len(), 1);
         assert_eq!((sl[0].weekday, sl[0].period_from, sl[0].period_to), (1, 10, 11));
         assert_eq!(sl[0].place, "番禺A3-212");
-    }
-
-    #[test]
-    fn pick_rows_filter() {
-        let html = r#"<table>
-<tr><th>选课名称</th><th>选课类别</th><th>选课阶段</th></tr>
-<tr><td>--请选择--</td><td>--</td><td></td></tr>
-<tr><td>专业选修课</td><td>预选</td><td>2026-12-01 08:00 ~ 2026-12-05 18:00</td></tr>
-<tr><td>未查询到数据</td><td></td><td></td></tr>
-</table>"#;
-        let rows = pick_rows(html);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0][1], "预选");
     }
 
     #[test]
