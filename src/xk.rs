@@ -85,20 +85,93 @@ pub struct SelectCourse {
     pub batch_name: String,
     pub term: String,
     pub window: String,
+    /// 当前这一页的可选课程。
     #[serde(default)]
     pub items: Vec<PickRow>,
-    /// 已经选上的课程 id（与 items 里的 chosen 一致）。
+    /// 已经选上的课（来自选课结果表，不受分页影响，单独一块显示）。
+    #[serde(default)]
+    pub picked: Vec<PickRow>,
+    /// 已经选上的课程 id：按钮该显示「退课」的那些。
     #[serde(default)]
     pub chosen: Vec<String>,
-    /// 学校自报的课程总数（分页用）。
+    /// 学校按当前条件报的总条数（分页分母）。
     #[serde(default)]
     pub total: usize,
+    /// 当前页码，从 1 开始。
+    #[serde(default)]
+    pub page: usize,
+    /// 每页条数；0 表示这次要的是全量（抢课用）。
+    #[serde(default)]
+    pub size: usize,
     /// 列表读到了内容。
     #[serde(default)]
     pub ready: bool,
     /// 没读到课程时的一句话（没开放 / 会话掉了 / 页面改版）。
     #[serde(default)]
     pub note: String,
+}
+
+/// 选课列表的查询条件，与服务端参数一一对应。
+#[derive(Deserialize, Serialize, Default, Clone, Debug)]
+pub struct SheetQuery {
+    /// kcxx：课程名或课程编号
+    #[serde(default)]
+    pub kw: String,
+    /// skls：上课教师
+    #[serde(default)]
+    pub teacher: String,
+    /// skxq：星期，1 = 周一 … 7 = 周日，空表示不限
+    #[serde(default)]
+    pub week: String,
+    /// szjylb：通选类别
+    #[serde(default)]
+    pub kind: String,
+    /// sfym：过滤掉已经选满的课
+    #[serde(default)]
+    pub no_full: bool,
+    /// sfct：过滤掉与已有课表冲突的
+    #[serde(default)]
+    pub no_conflict: bool,
+    /// sfxx：过滤掉限选的
+    #[serde(default)]
+    pub no_limit: bool,
+    /// 页码，从 1 开始
+    #[serde(default)]
+    pub page: usize,
+    /// 每页条数；0 表示要全量（抢课认课用）
+    #[serde(default)]
+    pub size: usize,
+}
+
+impl SheetQuery {
+    fn page_no(&self) -> usize {
+        self.page.max(1)
+    }
+
+    fn per_page(&self) -> usize {
+        if self.size == 0 {
+            MAX
+        } else {
+            self.size.clamp(5, MAX)
+        }
+    }
+
+    fn start(&self) -> usize {
+        (self.page_no() - 1) * self.per_page()
+    }
+
+    /// 默认查询（第一页、无过滤）才值得写本地快照。
+    fn is_default(&self) -> bool {
+        self.kw.trim().is_empty()
+            && self.teacher.trim().is_empty()
+            && self.week.trim().is_empty()
+            && self.kind.trim().is_empty()
+            && !self.no_full
+            && !self.no_conflict
+            && !self.no_limit
+            && self.page_no() == 1
+            && self.size != 0
+    }
 }
 
 /// 选课列表的返回包装（带「是不是本地快照」）。
@@ -108,10 +181,11 @@ fn now_stamp() -> String {
     chrono::Local::now().format("%m-%d %H:%M").to_string()
 }
 
-/// 读当前轮次的课程列表。force 绕过本地快照；断网 / 没登录时回落上一次的快照。
-pub async fn list(batch: &str, force: bool) -> Result<Cached<SelectCourse>, String> {
+/// 读一页课程。force 绕过本地快照；断网 / 没登录时回落上一次的快照。
+pub async fn list(batch: &str, q: SheetQuery, force: bool) -> Result<Cached<SelectCourse>, String> {
     let key = cache_key(batch);
-    if !force {
+    let cacheable = q.is_default();
+    if cacheable && !force {
         if let Some(c) = cached(&key) {
             return Ok(c);
         }
@@ -122,10 +196,10 @@ pub async fn list(batch: &str, force: bool) -> Result<Cached<SelectCourse>, Stri
             None => Err("还没登录教务，也没有这一轮选课的本地列表".into()),
         };
     }
-    let live = tokio::time::timeout(std::time::Duration::from_secs(25), live(batch)).await;
+    let live = tokio::time::timeout(std::time::Duration::from_secs(25), live(batch, &q)).await;
     match live {
         Ok(Ok(sheet)) => {
-            if sheet.ready {
+            if cacheable && sheet.ready {
                 write_cache(&cache_key(&sheet.batch), &sheet);
             }
             Ok(Cached { data: sheet, cached: false, cached_at: now_stamp(), v: CACHE_VERSION })
@@ -198,7 +272,7 @@ pub async fn rounds() -> Result<Vec<Round>, String> {
     Ok(rounds_of(&body))
 }
 
-async fn live(batch: &str) -> Result<SelectCourse, String> {
+async fn live(batch: &str, q: &SheetQuery) -> Result<SelectCourse, String> {
     let rs = rounds().await?;
     if rs.is_empty() {
         return Ok(SelectCourse {
@@ -225,12 +299,16 @@ async fn live(batch: &str) -> Result<SelectCourse, String> {
         batch_name: if r.name.is_empty() { r.term.clone() } else { r.name.clone() },
         term: r.term.clone(),
         window: r.time.clone(),
+        page: q.page_no(),
+        size: q.per_page(),
         ..Default::default()
     };
-    let url = format!("{}{LIST}?{}", crate::edu::BASE, filter_query());
-    let mut start = 0usize;
+    let url = format!("{}{LIST}?{}", crate::edu::BASE, filter_query(q));
+    let step = q.per_page();
+    let mut start = q.start();
+    let mut got = 0usize;
     loop {
-        let (st, text) = crate::sso::post_form_with_jar(&url, dt_body(start, PAGE)).await?;
+        let (st, text) = crate::sso::post_form_with_jar(&url, dt_body(start, step)).await?;
         if st != 200 {
             return Err(format!("课程列表返回 HTTP {st}"));
         }
@@ -246,33 +324,39 @@ async fn live(batch: &str) -> Result<SelectCourse, String> {
             sheet.items.push(row_of(o));
         }
         sheet.total = count(&v, "iTotalRecords");
-        let want_more = rows.len() >= PAGE
-            && start + PAGE < MAX
-            && (sheet.total == 0 || sheet.items.len() < sheet.total);
-        if !want_more {
+        got = rows.len();
+        // 只取一页时到此为止；要全量才继续翻，最多到 MAX。
+        if q.size != 0 || got < step || sheet.items.len() >= MAX {
             break;
         }
-        start += PAGE;
+        if sheet.total > 0 && sheet.items.len() >= sheet.total {
+            break;
+        }
+        start += step;
     }
     if sheet.note.is_empty() && sheet.items.is_empty() {
-        sheet.note = "这一轮没有可选课程".into();
+        sheet.note = if q.size == 0 {
+            "这一轮没有可选课程".into()
+        } else {
+            "这一页没有课程，回上一页看看".into()
+        };
     }
     // 已选以「选课结果」表为准：列表里的 xkzt 不一定标全，退课也只认那边的 id。
     if let Ok(mine) = picked().await {
-        for p in &mine {
-            match sheet.items.iter_mut().find(|r| r.id == p.id) {
-                Some(r) => r.chosen = true,
-                None => sheet.items.push(p.clone()),
-            }
+        sheet.picked = mine;
+    }
+    let mut chosen: Vec<String> = sheet.picked.iter().map(|r| r.id.clone()).collect();
+    for it in &sheet.items {
+        if it.chosen && !chosen.contains(&it.id) {
+            chosen.push(it.id.clone());
         }
     }
-    sheet.items.sort_by(|a, b| {
-        b.chosen
-            .cmp(&a.chosen)
-            .then_with(|| a.code.cmp(&b.code))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-    sheet.chosen = sheet.items.iter().filter(|r| r.chosen).map(|r| r.id.clone()).collect();
+    for it in sheet.items.iter_mut() {
+        if chosen.contains(&it.id) {
+            it.chosen = true;
+        }
+    }
+    sheet.chosen = chosen;
     sheet.ready = !sheet.items.is_empty();
     Ok(sheet)
 }
@@ -287,7 +371,7 @@ pub async fn submit(batch: &str, ids: &[String], pick: bool) -> Result<String, S
         return Err("没连上教务：校内直连和学校 WebVPN 都不可用，选课提交需要实时连教务".into());
     }
     // 提交前重读一次列表：一是确认这一轮还开着，二是拿到选课要的 kcid / cfbs。
-    let sheet = live(batch).await?;
+    let sheet = live(batch, &SheetQuery { size: 0, ..Default::default() }).await?;
     if !sheet.ready {
         return Err(if sheet.note.is_empty() {
             "这一轮选课已经关闭或列表读不出来，先刷新列表再提交".to_string()
@@ -364,9 +448,21 @@ fn kicked(html: &str) -> bool {
     crate::edu::kicked(html)
 }
 
-/// 界面上有搜索框，这里一次把列表拿全；筛选在本地做，省一次请求。
-fn filter_query() -> &'static str {
-    "kcxx=&skls=&skxq=&endJc=&skjc=&sfym=false&sfct=false&szjylb=&sfxx=false&skfs="
+/// 课程的筛选条件（学校的服务端过滤，字段名与页面一致）。
+fn filter_query(q: &SheetQuery) -> String {
+    // 页面把课程名与教师 encodeURI 了两遍，少编一层服务端认不出。
+    let enc = |s: &str| crate::sso::urlencode(&crate::sso::urlencode(s.trim()));
+    let b = |x: bool| if x { "true" } else { "false" };
+    format!(
+        "kcxx={}&skls={}&skxq={}&endJc=&skjc=&sfym={}&sfct={}&szjylb={}&sfxx={}&skfs=",
+        enc(&q.kw),
+        enc(&q.teacher),
+        q.week.trim(),
+        b(q.no_full),
+        b(q.no_conflict),
+        enc(&q.kind),
+        b(q.no_limit)
+    )
 }
 
 /// DataTables 服务端分页的请求体（jQuery 会把 name/value 数组序列成表单）。
@@ -786,6 +882,29 @@ mod tests {
         // 学校会把同一段重复写好几遍，只留一遍。
         assert_eq!(plain("番禺8栋-228；番禺8栋-228；番禺8栋-228"), "番禺8栋-228");
         assert_eq!(plain("&nbsp;番禺A2-502"), "番禺A2-502");
+    }
+
+    #[test]
+    fn sheet_query_pages_and_defaults() {
+        let q = SheetQuery { page: 3, size: 20, ..Default::default() };
+        assert_eq!(q.start(), 40);
+        assert!(!q.is_default(), "翻页查询不该写进本地快照");
+        let d = SheetQuery::default();
+        assert_eq!(d.start(), 0);
+        assert_eq!(d.per_page(), MAX, "size 为 0 表示要全量");
+        assert!(SheetQuery { page: 1, size: 20, ..Default::default() }.is_default());
+        assert!(!SheetQuery { no_full: true, size: 20, ..Default::default() }.is_default());
+    }
+
+    #[test]
+    fn filter_query_maps_flags_and_double_encodes() {
+        let q = SheetQuery { kw: "医学".into(), week: "2".into(), no_full: true, size: 20, ..Default::default() };
+        let s = filter_query(&q);
+        assert!(s.contains("skxq=2"));
+        assert!(s.contains("sfym=true"));
+        assert!(s.contains("sfct=false"));
+        // 课程名要编两遍：页面是 encodeURI(encodeURI(...))，少一层服务端过滤不出来。
+        assert!(s.contains("kcxx=%25E5%258C%25BB%25E5%25AD%25A6"), "{s}");
     }
 
     #[test]

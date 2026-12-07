@@ -1436,8 +1436,13 @@ html[data-theme="dark"] .kbgrid .kbblock { background: hsl(var(--h) 32% 26%); co
 .xkhead { flex-wrap: wrap; gap: 8px; }
 .xknote { margin: -2px 0 8px; }
 .xksearch { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
-.xksearch input { flex: 1 1 110px; min-width: 90px; padding: 5px 8px; font-size: 13px; border-radius: 6px;
+.xksearch input, .xksearch select { flex: 1 1 110px; min-width: 90px; padding: 5px 8px; font-size: 13px; border-radius: 6px;
   border: 1px solid var(--border); background: var(--bg-alt); color: var(--fg); }
+.xksearch select { flex: 0 0 auto; min-width: 84px; }
+.xkflags { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; font-size: 12.5px; }
+.xkchk { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-dim); cursor: pointer; }
+.xkchk input { margin: 0; }
+.xkpager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .xklist { display: flex; flex-direction: column; gap: 6px; }
 .xkrow { position: relative; padding: 8px 10px; padding-right: 84px; border-radius: 8px;
   background: var(--bg-alt); border: 1px solid var(--line); }
@@ -1450,6 +1455,7 @@ html[data-theme="dark"] .kbgrid .kbblock { background: hsl(var(--h) 32% 26%); co
 .xkmsg { margin-top: 10px; font-size: 12.5px; min-height: 1em; }
 @media (max-width: 760px) {
   .xksearch input { flex: 1 1 45%; }
+  .xkflags { gap: 8px; }
 }
 /* 抢课计划 */
 .xkplan { margin-bottom: 10px; }

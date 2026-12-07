@@ -398,7 +398,8 @@ pub async fn tick(submit_wanted: bool) -> Result<Vec<Attempt>, String> {
         return Err("还没有勾选目标课程".into());
     }
     reachable()?;
-    let list = xk::list(&p.batch, true).await?;
+    // 抢课要在全量列表里认课，size = 0 表示不分页。
+    let list = xk::list(&p.batch, xk::SheetQuery { size: 0, ..Default::default() }, true).await?;
     let sheet = list.data;
     if !sheet.ready {
         return Err(if sheet.note.is_empty() {

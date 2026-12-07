@@ -2861,7 +2861,7 @@ const XK = {
   data: null,
   busy: false,
   err: "",
-  q: { kcmc: "", kkbm: "", kkzy: "", kkxq: "" },
+  q: { kw: "", teacher: "", week: "", kind: "", no_full: false, no_conflict: false, no_limit: false, page: 1, size: 10 },
 };
 
 // 抢课计划：导入的课程表 + 学校时段 + 两个开关。默认不轮询、不自动提交。
@@ -2883,9 +2883,13 @@ function xkRow(r) {
   const extra = (r.extra || []).filter(function (e) { return e[1] && ["操作", "序号"].indexOf(e[0]) < 0; })
     .map(function (e) { return esc(e[0]) + " " + esc(e[1]); }).join(" · ");
   const rest = (r.rest || []).join(" · ");
+  const left = String(r.left == null ? "" : r.left).trim();
+  const full = !picked && left !== "" && Number(left) === 0;
   const btn = r.id
-    ? '<button class="mini ' + (picked ? "" : "primary") + ' js-xk-act" data-id="' + esc(r.id) + '" data-pick="'
-      + (picked ? "0" : "1") + '"' + (XK.busy ? " disabled" : "") + ">" + (picked ? "退课" : "选课") + "</button>"
+    ? (full
+      ? '<button class="mini" disabled>已满</button>'
+      : '<button class="mini ' + (picked ? "" : "primary") + ' js-xk-act" data-id="' + esc(r.id) + '" data-pick="'
+        + (picked ? "0" : "1") + '"' + (XK.busy ? " disabled" : "") + ">" + (picked ? "退课" : "选课") + "</button>")
     : '<span class="hint">' + (picked ? "已选" : "要从学校页面选") + "</span>";
   return '<div class="xkrow' + (picked ? " picked" : "") + '">'
     + '<div class="xkname">' + esc(r.name || r.code || "未命名课程")
@@ -3029,33 +3033,77 @@ function xkpHTML() {
     + "</details>";
 }
 
+function xkPickedHTML(d) {
+  const mine = d.picked || [];
+  if (!mine.length) return "";
+  return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>已选上的课 · ' + mine.length + " 门</span></div>"
+    + '<div class="xklist">' + mine.map(xkRow).join("") + "</div></div>";
+}
+
+function xkPagerHTML(d) {
+  const size = d.size || XK.q.size || 10;
+  const total = d.total || 0;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(d.page || 1, pages);
+  const btn = function (p, text, off) {
+    return '<button class="mini' + (off ? "" : "") + ' js-xk-page" data-page="' + p + '"' + (off ? " disabled" : "") + ">" + text + "</button>";
+  };
+  return '<div class="xkpager">'
+    + btn(page - 1, "上一页", page <= 1)
+    + '<span class="hint">第 ' + page + " / " + pages + " 页 · 共 " + total + " 门</span>"
+    + btn(page + 1, "下一页", page >= pages)
+    + "</div>";
+}
+
 function xkListHTML() {
   const d = XK.data;
+  const q = XK.q;
+  const panel = function () {
+    const week = ["不限", "周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+      .map(function (w, i) {
+        const v = i === 0 ? "" : String(i);
+        return '<option value="' + v + '"' + (String(q.week) === v ? " selected" : "") + ">" + w + "</option>";
+      }).join("");
+    const sizes = [10, 20, 50].map(function (n) {
+      return '<option value="' + n + '"' + (Number(q.size) === n ? " selected" : "") + ">" + n + " 条/页</option>";
+    }).join("");
+    const box = function (id, label, on) {
+      return '<label class="xkchk"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + label + "</label>";
+    };
+    return '<div class="xksearch">'
+      + '<input id="xk-q-name" placeholder="课程名或编号" value="' + esc(q.kw) + '">'
+      + '<input id="xk-q-teacher" placeholder="上课教师" value="' + esc(q.teacher) + '">'
+      + '<select id="xk-q-week">' + week + "</select>"
+      + '<input id="xk-q-kind" placeholder="通选类别" value="' + esc(q.kind) + '">'
+      + '<select id="xk-q-size">' + sizes + "</select>"
+      + '<button class="mini primary" id="btn-xk-search">查询</button>'
+      + '<button class="mini" id="btn-xk-clear">重置</button>'
+      + "</div>"
+      + '<div class="xkflags">'
+      + box("xk-f-full", "屏蔽已满", q.no_full)
+      + box("xk-f-ct", "屏蔽冲突", q.no_conflict)
+      + box("xk-f-limit", "屏蔽限选", q.no_limit)
+      + "</div>";
+  };
   if (!d) {
     return '<div class="card xklistcard"><div class="cardline sp"><span>学校选课列表</span>'
       + '<button class="mini" id="btn-xk-refresh">刷新列表</button></div>'
+      + panel()
       + '<div class="hint">' + esc(XK.err || "还没读取，点上面刷新") + "</div></div>";
   }
-  const all = d.items || [];
-  const items = xkFiltered(all);
+  const items = d.items || [];
   const chosen = d.chosen || [];
   const cached = d.__cached ? ' <span class="hint">· 本地快照 ' + esc(d.__at || "") + "</span>" : "";
-  const filtered = items.length !== all.length ? " · 筛出 " + items.length + " 门" : "";
-  return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>可选课程 ' + all.length
-    + " 门 · 已选 " + chosen.length + " 门" + filtered + cached + "</span>"
+  return xkPickedHTML(d)
+    + '<div class="card xklistcard"><div class="cardline sp xkhead"><span>可选课程 ' + (d.total || 0)
+    + " 门 · 已选 " + chosen.length + " 门" + cached + "</span>"
     + '<button class="mini" id="btn-xk-refresh">刷新列表</button></div>'
-    + '<div class="xksearch">'
-    + '<input id="xk-q-name" placeholder="课程名或编号" value="' + esc(XK.q.kcmc) + '">'
-    + '<input id="xk-q-dept" placeholder="开课单位或教师" value="' + esc(XK.q.kkbm) + '">'
-    + '<input id="xk-q-major" placeholder="通选类别" value="' + esc(XK.q.kkzy) + '">'
-    + '<input id="xk-q-campus" placeholder="校区" value="' + esc(XK.q.kkxq) + '">'
-    + '<button class="mini" id="btn-xk-search">查询</button>'
-    + '<button class="mini" id="btn-xk-clear">全部</button>'
-    + "</div>"
+    + panel()
+    + (d.total ? xkPagerHTML(d) : "")
     + (xkNote(d) ? '<div class="hint xknote">' + esc(xkNote(d)) + "</div>" : "")
     + (items.length
-      ? '<div class="xklist">' + items.map(xkRow).join("") + "</div>"
-      : '<div class="hint">' + (xkHasQuery() ? "没有匹配的课，换个条件或点「全部」" : "这一轮没有可以选的课") + "</div>")
+      ? '<div class="xklist">' + items.map(xkRow).join("") + "</div>" + xkPagerHTML(d)
+      : '<div class="hint">' + (XK.err || d.note || "没有匹配的课，换个条件再试") + "</div>")
     + "</div>";
 }
 
@@ -3080,18 +3128,31 @@ function xkpRender(skipRead) {
 function xkBind() {
   const on = function (id, ev, fn) { const e = $(id); if (e) e.addEventListener(ev, fn); };
   on("btn-xk-refresh", "click", function () { xkLoad(XK.batch, true); });
-  on("btn-xk-search", "click", function () { xkSearch(); });
+  on("btn-xk-search", "click", function () { xkApply(); });
   on("btn-xk-clear", "click", function () {
-    XK.q = { kcmc: "", kkbm: "", kkzy: "", kkxq: "" };
-    xkDraw();
+    XK.q = { kw: "", teacher: "", week: "", kind: "", no_full: false, no_conflict: false, no_limit: false, page: 1, size: XK.q.size || 10 };
+    xkLoad(XK.batch, true);
   });
-  [["xk-q-name", "kcmc"], ["xk-q-dept", "kkbm"], ["xk-q-major", "kkzy"], ["xk-q-campus", "kkxq"]]
-    .forEach(function (p) {
-      const e = $(p[0]);
-      if (e) e.addEventListener("keydown", function (ev) { if (ev.key === "Enter") xkSearch(); });
-    });
+  ["xk-q-name", "xk-q-teacher", "xk-q-kind"].forEach(function (id) {
+    const e = $(id);
+    if (e) e.addEventListener("keydown", function (ev) { if (ev.key === "Enter") xkApply(); });
+  });
+  // 过滤项一改就重查：这些条件都在学校那边生效，本地没有全量数据可筛。
+  ["xk-f-full", "xk-f-ct", "xk-f-limit"].forEach(function (id) {
+    const e = $(id);
+    if (e) e.addEventListener("change", function () { xkApply(); });
+  });
+  on("xk-q-week", "change", function () { xkApply(); });
+  on("xk-q-size", "change", function () { XK.q.size = Number($("xk-q-size").value) || 10; XK.q.page = 1; xkLoad(XK.batch, true); });
   const box = EDU.xk;
-  if (box) box.querySelectorAll(".js-xk-act").forEach(function (b) {
+  if (box) box.querySelectorAll(".js-xk-page").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const n = Number(b.dataset.page);
+      if (n >= 1) { XK.q.page = n; xkLoad(XK.batch, true); }
+    });
+  });
+  const stage = EDU.xk;
+  if (stage) stage.querySelectorAll(".js-xk-act").forEach(function (b) {
     b.addEventListener("click", function () { xkSubmit(b.dataset.id, b.dataset.pick === "1"); });
   });
   const fold = $("xkp-fold");
@@ -3308,7 +3369,7 @@ async function xkLoad(batch, force) {
   const box = EDU.xk;
   if (!box) return;
   if (!XK.data) { XK.err = "读取选课列表…"; xkDraw(); }
-  const args = { batch: batch || XK.batch || "", force: !!force };
+  const args = { batch: batch || XK.batch || "", query: Object.assign({}, XK.q), force: !!force };
   const r = await invoke("cmd_xk_list", args).catch(function (e) { return { ok: false, error: String(e) }; });
   if (!r || !r.ok) {
     const msg = (r && r.error) || "读取失败";
@@ -3328,6 +3389,9 @@ async function xkLoad(batch, force) {
   XK.batch = d.batch;
   d.__cached = !!wrap.cached;
   d.__at = wrap.cached_at || "";
+  // 页码与每页条数以后端回的为准：请求越界时那边会纠正。
+  if (d.page) XK.q.page = d.page;
+  if (d.size) XK.q.size = d.size;
   XK.data = d;
   XK.err = "";
   xkDraw();
@@ -3338,32 +3402,19 @@ async function xkLoad(batch, force) {
   }
 }
 
-// 学校那边一轮的课程一次就拉全了，搜索只是把本地这份过滤一遍。
-function xkSearch() {
-  xkReadQuery();
-  xkDraw();
-}
-
-function xkReadQuery() {
+// 条件都发给学校那边过滤与分页：一轮一百多门，本地只有当前页，筛不了。
+function xkApply() {
   const v = function (id) { const e = $(id); return e ? e.value.trim() : ""; };
-  XK.q = { kcmc: v("xk-q-name"), kkbm: v("xk-q-dept"), kkzy: v("xk-q-major"), kkxq: v("xk-q-campus") };
-}
-
-function xkHasQuery() {
-  return Object.keys(XK.q).some(function (k) { return XK.q[k]; });
-}
-
-function xkFiltered(items) {
-  const q = XK.q;
-  const list = items || [];
-  if (!xkHasQuery()) return list;
-  const has = function (v, want) { return String(v || "").toLowerCase().indexOf(String(want).toLowerCase()) >= 0; };
-  return list.filter(function (r) {
-    return (!q.kcmc || has(r.name, q.kcmc) || has(r.code, q.kcmc))
-      && (!q.kkbm || has(r.dept, q.kkbm) || has(r.teacher, q.kkbm))
-      && (!q.kkzy || has(r.classes, q.kkzy))
-      && (!q.kkxq || has(r.campus, q.kkxq));
-  });
+  const flagged = function (id) { const e = $(id); return !!(e && e.checked); };
+  XK.q.kw = v("xk-q-name");
+  XK.q.teacher = v("xk-q-teacher");
+  XK.q.week = v("xk-q-week");
+  XK.q.kind = v("xk-q-kind");
+  XK.q.no_full = flagged("xk-f-full");
+  XK.q.no_conflict = flagged("xk-f-ct");
+  XK.q.no_limit = flagged("xk-f-limit");
+  XK.q.page = 1;
+  xkLoad(XK.batch, true);
 }
 
 async function xkSubmit(id, pick) {
