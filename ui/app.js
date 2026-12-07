@@ -2865,7 +2865,7 @@ const XK = {
 };
 
 // 抢课计划：导入的课程表 + 学校时段 + 两个开关。默认不轮询、不自动提交。
-const XKP = { plan: null, filter: "", timer: 0, busy: false, note: "" };
+const XKP = { plan: null, filter: "", timer: 0, busy: false, note: "", open: null };
 
 function xkNote(d) {
   const bits = [];
@@ -2926,6 +2926,7 @@ function xkpStatus() {
   if (!p) return "读取中…";
   if (p.running) return "运行中";
   if (p.done) return "已完成";
+  if (!(p.windows || []).length) return "还没设时段";
   const now = new Date();
   const list = (p.windows || []).map(xkpSpan).filter(Boolean).sort(function (a, b) { return a.from - b.from; });
   for (const s of list) {
@@ -2990,8 +2991,11 @@ function xkpHTML() {
   const state = xkpStatus();
   const running = p.running;
   const note = XKP.note ? '<div class="hint xkpnote">' + esc(XKP.note) + "</div>" : "";
-  return '<div class="card xkplan">'
-    + '<div class="cardline sp"><span>抢课计划</span><span class="hint" id="xkp-state">' + esc(state) + "</span></div>"
+  const brief = [state, targets.length + " 门目标", (p.windows || []).length + " 段时段"].join(" · ");
+  // 常态收起来：抢课是选课前后的临时活儿，不该常年占着选课页签的地方。
+  const open = XKP.open === null ? running : XKP.open;
+  return '<details class="card xkplan" id="xkp-fold"' + (open ? " open" : "") + ">"
+    + '<summary class="xkp-sum"><span>抢课计划</span><span class="hint" id="xkp-state">' + esc(brief) + "</span></summary>"
     + '<div class="xkptools">'
     + '<button class="mini" id="btn-xkp-import">导入课程表</button>'
     + '<button class="mini" id="btn-xkp-peek"' + (XKP.busy ? " disabled" : "") + ">立即查一轮</button>"
@@ -3000,10 +3004,10 @@ function xkpHTML() {
     + "</div>"
     + '<div class="xkfield"><span>目标课程</span>' + picked + "</div>"
     + '<div class="xkfield"><span>选课开放时间</span>'
-    + '<textarea id="xkp-windows" rows="3" placeholder="2026-12-07 13:00 ~ 2026-12-08 21:00（一行一段）">'
+    + '<textarea id="xkp-windows" rows="3" placeholder="一行一段：年-月-日 时:分 ~ 年-月-日 时:分">'
     + esc((p.windows || []).join("\n")) + "</textarea></div>"
     + '<div class="xkfield"><span>每天不开放的时间</span>'
-    + '<textarea id="xkp-blackouts" rows="2" placeholder="每天 21:00-09:00（一行一段，可以留空）">'
+    + '<textarea id="xkp-blackouts" rows="2" placeholder="一行一段：每天 时:分-时:分（没有就留空）">'
     + esc((p.blackouts || []).join("\n")) + "</textarea></div>"
     + '<div class="xkfield"><span>什么时候开始</span>'
     + '<input id="xkp-start-at" placeholder="留空 = 用最早的一段开放时间" value="' + esc(p.start || "") + '"></div>'
@@ -3022,7 +3026,7 @@ function xkpHTML() {
     + (log ? '<div class="xklog">' + log + "</div>" : "")
     + note
     + xkpCoursesHTML()
-    + "</div>";
+    + "</details>";
 }
 
 function xkListHTML() {
@@ -3032,16 +3036,18 @@ function xkListHTML() {
       + '<button class="mini" id="btn-xk-refresh">刷新列表</button></div>'
       + '<div class="hint">' + esc(XK.err || "还没读取，点上面刷新") + "</div></div>";
   }
-  const items = d.items || [];
+  const all = d.items || [];
+  const items = xkFiltered(all);
   const chosen = d.chosen || [];
   const cached = d.__cached ? ' <span class="hint">· 本地快照 ' + esc(d.__at || "") + "</span>" : "";
-  return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>可选课程 ' + items.length
-    + " 门 · 已选 " + chosen.length + " 门" + cached + "</span>"
+  const filtered = items.length !== all.length ? " · 筛出 " + items.length + " 门" : "";
+  return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>可选课程 ' + all.length
+    + " 门 · 已选 " + chosen.length + " 门" + filtered + cached + "</span>"
     + '<button class="mini" id="btn-xk-refresh">刷新列表</button></div>'
     + '<div class="xksearch">'
-    + '<input id="xk-q-name" placeholder="课程名" value="' + esc(XK.q.kcmc) + '">'
-    + '<input id="xk-q-dept" placeholder="开课院系" value="' + esc(XK.q.kkbm) + '">'
-    + '<input id="xk-q-major" placeholder="专业" value="' + esc(XK.q.kkzy) + '">'
+    + '<input id="xk-q-name" placeholder="课程名或编号" value="' + esc(XK.q.kcmc) + '">'
+    + '<input id="xk-q-dept" placeholder="开课单位或教师" value="' + esc(XK.q.kkbm) + '">'
+    + '<input id="xk-q-major" placeholder="通选类别" value="' + esc(XK.q.kkzy) + '">'
     + '<input id="xk-q-campus" placeholder="校区" value="' + esc(XK.q.kkxq) + '">'
     + '<button class="mini" id="btn-xk-search">查询</button>'
     + '<button class="mini" id="btn-xk-clear">全部</button>'
@@ -3049,8 +3055,7 @@ function xkListHTML() {
     + (xkNote(d) ? '<div class="hint xknote">' + esc(xkNote(d)) + "</div>" : "")
     + (items.length
       ? '<div class="xklist">' + items.map(xkRow).join("") + "</div>"
-      : '<div class="hint">这一轮没有可以选的课'
-        + (Object.keys(XK.q).some(function (k) { return XK.q[k]; }) ? "，换个条件再查" : "") + "</div>")
+      : '<div class="hint">' + (xkHasQuery() ? "没有匹配的课，换个条件或点「全部」" : "这一轮没有可以选的课") + "</div>")
     + "</div>";
 }
 
@@ -3058,7 +3063,7 @@ function xkDraw() {
   const box = EDU.xk;
   if (!box) return;
   xkpRead();
-  box.innerHTML = '<div id="xk-plan-box">' + xkpHTML() + '</div>' + xkListHTML()
+  box.innerHTML = xkListHTML() + '<div id="xk-plan-box">' + xkpHTML() + '</div>'
     + '<div class="xkmsg" id="xk-msg"></div>';
   xkBind();
 }
@@ -3078,7 +3083,7 @@ function xkBind() {
   on("btn-xk-search", "click", function () { xkSearch(); });
   on("btn-xk-clear", "click", function () {
     XK.q = { kcmc: "", kkbm: "", kkzy: "", kkxq: "" };
-    xkLoad(XK.batch, true);
+    xkDraw();
   });
   [["xk-q-name", "kcmc"], ["xk-q-dept", "kkbm"], ["xk-q-major", "kkzy"], ["xk-q-campus", "kkxq"]]
     .forEach(function (p) {
@@ -3089,6 +3094,8 @@ function xkBind() {
   if (box) box.querySelectorAll(".js-xk-act").forEach(function (b) {
     b.addEventListener("click", function () { xkSubmit(b.dataset.id, b.dataset.pick === "1"); });
   });
+  const fold = $("xkp-fold");
+  if (fold) fold.addEventListener("toggle", function () { XKP.open = fold.open; });
   on("btn-xkp-import", "click", function () { xkpImport(); });
   on("btn-xkp-peek", "click", function () { xkpPeek(); });
   on("btn-xkp-start", "click", function () { xkpStart(); });
@@ -3297,13 +3304,11 @@ async function xkpStop() {
   xkpPoll(false);
 }
 
-async function xkLoad(batch, force, query) {
+async function xkLoad(batch, force) {
   const box = EDU.xk;
   if (!box) return;
   if (!XK.data) { XK.err = "读取选课列表…"; xkDraw(); }
   const args = { batch: batch || XK.batch || "", force: !!force };
-  const q = query !== undefined ? query : (Object.keys(XK.q).some(function (k) { return XK.q[k]; }) ? Object.assign({}, XK.q) : null);
-  if (q) args.query = q;
   const r = await invoke("cmd_xk_list", args).catch(function (e) { return { ok: false, error: String(e) }; });
   if (!r || !r.ok) {
     const msg = (r && r.error) || "读取失败";
@@ -3333,15 +3338,32 @@ async function xkLoad(batch, force, query) {
   }
 }
 
-async function xkSearch() {
-  const q = xkReadQuery();
-  await xkLoad(XK.batch, true, q);
+// 学校那边一轮的课程一次就拉全了，搜索只是把本地这份过滤一遍。
+function xkSearch() {
+  xkReadQuery();
+  xkDraw();
 }
 
 function xkReadQuery() {
   const v = function (id) { const e = $(id); return e ? e.value.trim() : ""; };
   XK.q = { kcmc: v("xk-q-name"), kkbm: v("xk-q-dept"), kkzy: v("xk-q-major"), kkxq: v("xk-q-campus") };
-  return Object.keys(XK.q).some(function (k) { return XK.q[k]; }) ? Object.assign({}, XK.q) : null;
+}
+
+function xkHasQuery() {
+  return Object.keys(XK.q).some(function (k) { return XK.q[k]; });
+}
+
+function xkFiltered(items) {
+  const q = XK.q;
+  const list = items || [];
+  if (!xkHasQuery()) return list;
+  const has = function (v, want) { return String(v || "").toLowerCase().indexOf(String(want).toLowerCase()) >= 0; };
+  return list.filter(function (r) {
+    return (!q.kcmc || has(r.name, q.kcmc) || has(r.code, q.kcmc))
+      && (!q.kkbm || has(r.dept, q.kkbm) || has(r.teacher, q.kkbm))
+      && (!q.kkzy || has(r.classes, q.kkzy))
+      && (!q.kkxq || has(r.campus, q.kkxq));
+  });
 }
 
 async function xkSubmit(id, pick) {

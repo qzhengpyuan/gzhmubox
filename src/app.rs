@@ -1470,15 +1470,11 @@ async fn cmd_edu_personal() -> Result<Resp<gzhmubox::edu::Personal>, String> {
 
 /// 选课列表。force 只给自检与界面上的 ↻ 用：进页签默认吃本地快照，省一次真请求。
 #[tauri::command]
-async fn cmd_xk_list(
-    batch: String,
-    query: Option<gzhmubox::xk::Query>,
-    force: Option<bool>,
-) -> Resp<gzhmubox::xk::SelectSheet> {
+async fn cmd_xk_list(batch: String, force: Option<bool>) -> Resp<gzhmubox::xk::SelectSheet> {
     if !gzhmubox::edu::session_ready() {
         return err("还没登录教务");
     }
-    match gzhmubox::xk::list(&batch, query.unwrap_or_default(), force.unwrap_or(false)).await {
+    match gzhmubox::xk::list(&batch, force.unwrap_or(false)).await {
         Ok(v) => ok(v),
         Err(e) => err(e),
     }

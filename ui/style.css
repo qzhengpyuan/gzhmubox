@@ -1487,3 +1487,16 @@ html[data-theme="dark"] .kbgrid .kbblock { background: hsl(var(--h) 32% 26%); co
 @media (max-width: 760px) {
   .xkptools .mini { flex: 1 1 auto; }
 }
+/* 抢课计划平时收起来，点开才展开 */
+.xkplan > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  cursor: pointer; list-style: none; font-weight: 500; }
+.xkplan > summary::-webkit-details-marker { display: none; }
+.xkplan > summary::before { content: "▸"; color: var(--fg-dim); margin-right: 4px; font-size: 11px; }
+.xkplan[open] > summary::before { content: "▾"; }
+.xkplan[open] > summary { margin-bottom: 8px; }
+.xkplan > summary .hint { font-weight: 400; }
+/* summary 三个 flex 项会把标题挤到中间，标题自己吃掉右侧空白 */
+.xkplan > summary > span:first-child { margin-right: auto; }
+.xkplan > summary::before { content: ""; width: 0; height: 0; align-self: center;
+  border-left: 5px solid var(--fg-dim); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.xkplan[open] > summary::before { transform: rotate(90deg); }

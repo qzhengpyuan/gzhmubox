@@ -1719,7 +1719,7 @@ fn head_rows(html: &str) -> Vec<Vec<String>> {
     rows
 }
 
-fn split_cells(row: &str) -> Vec<String> {
+pub(super) fn split_cells(row: &str) -> Vec<String> {
     let mut cells = Vec::new();
     let mut rest = row;
     loop {

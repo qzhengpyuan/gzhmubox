@@ -1,203 +1,340 @@
-//! 选课（公共选修 / 专业选修）：轮次 → 课程列表 → 选 / 退。
+//! 选课（公共选修）：轮次 → 课程列表 → 选 / 退。
 //!
-//! 强智 jsxsd 的选课客户端是 `/jsxsd/xkkp/xxk_client.jsp?batchId=&xb=&jgxyId=&zyId=`，
-//! 选中一门课调 `/jsxsd/xkkp/selectKpCourseId.do`，退选调 `notSelectKpCourseId.do`。
+//! 入口是 /jsxsd/xsxk/xklc_list（本轮有哪些选课）；进一轮要 GET
+//! xsxk_index?jx0502zbid= 把批次绑到会话上，之后课程列表走
+//! /jsxsd/xsxkkc/xsxkGgxxkxk（DataTables 服务端分页，回 JSON），
+//! 选课 POST xsxkkc/ggxxkxkOper?kcid=&cfbs=，退课 POST xsxkjg/xstkOper。
 //! 服务端只在用户真的点了「选课」时才收到 POST：这里不并发、不重试，一次点击一次提交；
 //! 课程列表是只读的，单纯刷新它不会产生选课动作。
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::edu::{cell_text, offline, Cached, CACHE_VERSION};
 
-const CLIENT: &str = "/xkkp/xxk_client.jsp";
-const PICK: &str = "/xkkp/selectKpCourseId.do";
-const DROP: &str = "/xkkp/notSelectKpCourseId.do";
+const ROUNDS: &str = "/xsxk/xklc_list";
+const INDEX: &str = "/xsxk/xsxk_index";
+const LIST: &str = "/xsxkkc/xsxkGgxxkxk";
+const OPER: &str = "/xsxkkc/ggxxkxkOper";
+const DROP: &str = "/xsxkjg/xstkOper";
+/// 这一轮已经选上的课（表格里每行带一个退课按钮）。
+const PICKED: &str = "/xsxkjg/comeXkjglb";
+/// 一次向学校要多少门。公选课一轮通常一两百门，这个数一次就能拿完。
+const PAGE: usize = 200;
+/// 分页硬上限：列表异常时不至于一直翻下去。
+const MAX: usize = 2000;
 
-/// 选课客户端表单里的筛选条件（与服务端字段同名）。
-#[derive(Deserialize, Default, Clone, Debug)]
-pub struct Query {
-    #[serde(default)]
-    pub kcmc: String,
-    #[serde(default)]
-    pub kkbm: String,
-    #[serde(default)]
-    pub kkzy: String,
-    #[serde(default)]
-    pub kkxq: String,
+/// 一轮选课（xklc_list 表里的一行）。
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Round {
+    /// jx0502zbid：批次号，32 位十六进制。
+    pub id: String,
+    pub term: String,
+    pub name: String,
+    /// 学校写的选课时间（含每日开放时段）。
+    pub time: String,
 }
-
-impl Query {
-    fn params(&self) -> Vec<(&'static str, String)> {
-        vec![
-            ("kcmc", self.kcmc.trim().to_string()),
-            ("kkbm", self.kkbm.trim().to_string()),
-            ("kkzy", self.kkzy.trim().to_string()),
-            ("kkxq", self.kkxq.trim().to_string()),
-        ]
-    }
-
-    fn is_empty(&self) -> bool {
-        self.params().iter().all(|(_, v)| v.is_empty())
-    }
-}
-/// 选课列表的返回包装（带「是不是本地快照」）。
-pub type SelectSheet = Cached<SelectCourse>;
 
 /// 一门可选课程。
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct PickRow {
+    /// jx0404id 教学班 id，选 / 退都用它。
     pub id: String,
     pub code: String,
     pub name: String,
     pub teacher: String,
     pub credit: String,
-    pub hours: String,
     pub campus: String,
+    /// 开课名称（ktmc）。
     pub dept: String,
-    pub major: String,
+    /// 子类别（tsTskflMc）：人文社科 / 自然科学…。
     pub classes: String,
     pub time: String,
     pub place: String,
-    /// 没认出来的列：表头 → 值。
+    /// 这版页面没有学时列，留着字段让界面少一个分支。
+    #[serde(default)]
+    pub hours: String,
+    #[serde(default)]
+    pub major: String,
+    /// 界面附加行：剩余名额 / 已选人数 / 冲突说明。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<(String, String)>,
-    /// 表头之外的剩余单元格（原样展示，不悄悄丢掉）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rest: Vec<String>,
+    /// jx02id 课程 id，选课时作为 kcid 带上。
+    #[serde(default)]
+    pub kcid: String,
+    /// 冲突标识，选课时原样带回。
+    #[serde(default)]
+    pub cfbs: String,
+    #[serde(default)]
+    pub taken: String,
+    #[serde(default)]
+    pub left: String,
+    #[serde(default)]
+    pub conflict: String,
+    /// xkzt == "9"：这门已经选上了。
+    #[serde(default)]
+    pub chosen: bool,
 }
 
-/// 一次进选课页拿到的整页数据。
+/// 一轮选课读下来的整份数据。
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct SelectCourse {
     pub batch: String,
     pub batch_name: String,
-    /// 客户端表单里的隐藏字段（批次、学期、选课类别、性别…），提交时原样带上。
-    #[serde(default)]
-    pub params: Vec<(String, String)>,
+    pub term: String,
+    pub window: String,
     #[serde(default)]
     pub items: Vec<PickRow>,
-    /// 已经选上的课程 id（页面用它给行标「已选」）。
+    /// 已经选上的课程 id（与 items 里的 chosen 一致）。
     #[serde(default)]
     pub chosen: Vec<String>,
-    /// 学生信息（学期 / 年级 / 专业 / 院系 / 性别），来自表单隐藏字段。
+    /// 学校自报的课程总数（分页用）。
     #[serde(default)]
-    pub stu: Vec<(String, String)>,
-    /// 页面认得出是选课客户端（能解析课程表或带提交按钮）。
+    pub total: usize,
+    /// 列表读到了内容。
     #[serde(default)]
     pub ready: bool,
-    /// 页面正文（去掉标签与前 600 字），服务端改版时对着它补解析。
+    /// 没读到课程时的一句话（没开放 / 会话掉了 / 页面改版）。
     #[serde(default)]
-    pub text: String,
+    pub note: String,
 }
+
+/// 选课列表的返回包装（带「是不是本地快照」）。
+pub type SelectSheet = Cached<SelectCourse>;
 
 fn now_stamp() -> String {
     chrono::Local::now().format("%m-%d %H:%M").to_string()
 }
 
-/// 读当前批次的课程列表。force 绕过本地快照；断网 / 没登录时回落到上一次的快照。
-pub async fn list(batch: &str, q: Query, force: bool) -> Result<Cached<SelectCourse>, String> {
+/// 读当前轮次的课程列表。force 绕过本地快照；断网 / 没登录时回落上一次的快照。
+pub async fn list(batch: &str, force: bool) -> Result<Cached<SelectCourse>, String> {
     let key = cache_key(batch);
     if !force {
-        if let Some(c) = cached(&key, &q) {
+        if let Some(c) = cached(&key) {
             return Ok(c);
         }
     }
     if offline() {
-        return match cached(&key, &q) {
+        return match cached(&key) {
             Some(c) => Ok(c),
             None => Err("还没登录教务，也没有这一轮选课的本地列表".into()),
         };
     }
-    let live = tokio::time::timeout(std::time::Duration::from_secs(15), live(batch, &q))
-        .await
-        .unwrap_or_else(|_| Err("选课列表读取超时（校外先确认学校 WebVPN 还登着）".to_string()));
+    let live = tokio::time::timeout(std::time::Duration::from_secs(25), live(batch)).await;
     match live {
-        Ok(sheet) => {
-            if q.is_empty() && sheet.ready {
-                write_cache(&key, &sheet);
+        Ok(Ok(sheet)) => {
+            if sheet.ready {
+                write_cache(&cache_key(&sheet.batch), &sheet);
             }
             Ok(Cached { data: sheet, cached: false, cached_at: now_stamp(), v: CACHE_VERSION })
         }
-        Err(e) => match cached(&key, &q) {
+        Ok(Err(e)) => match cached(&key) {
             Some(c) => Ok(c),
             None => Err(e),
         },
+        Err(_) => Err("选课列表读取超时（校外先确认学校 WebVPN 还登着）".to_string()),
     }
 }
 
-async fn live(batch: &str, q: &Query) -> Result<SelectCourse, String> {
-    let html = open(batch).await?;
-    let mut sheet = parse_page(&html, batch);
-    if q.is_empty() || !sheet.ready {
-        return Ok(sheet);
-    }
-    // 服务端筛选走同一个客户端：带当前批次的隐藏字段，再带查询条件。
-    let (st, body) = crate::sso::post_form_with_jar(&format!("{}{CLIENT}", crate::edu::BASE), owned(form(&sheet, q, None))).await?;
+/// 已经选上的课。以这张表为准：列表里的 xkzt 不一定标全，退课也得靠这里的 id。
+pub async fn picked() -> Result<Vec<PickRow>, String> {
+    let url = format!("{}{PICKED}", crate::edu::BASE);
+    let (st, body) = crate::sso::fetch_page(&url).await?;
     if st != 200 {
-        return Err(format!("课程查询返回 HTTP {st}"));
+        return Err(format!("已选课程页返回 HTTP {st}"));
     }
     if kicked(&body) {
         return Err("教务会话已失效，请重新登录".into());
     }
-    let filtered = parse_page(&body, batch);
-    sheet.items = filtered.items;
-    if !filtered.chosen.is_empty() {
-        sheet.chosen = filtered.chosen;
+    Ok(picked_of(&body))
+}
+
+fn picked_of(html: &str) -> Vec<PickRow> {
+    let mut out = Vec::new();
+    let mut rest = html;
+    while let Some(i) = rest.find("<tr") {
+        let tail = &rest[i..];
+        let Some(end) = tail.find("</tr>") else {
+            break;
+        };
+        let block = &tail[..end];
+        rest = &tail[end + 5..];
+        let Some(id) = batch_of_any(block, "xstkOper(") else {
+            continue;
+        };
+        let cells = crate::edu::split_cells(block);
+        if cells.len() < 9 {
+            continue;
+        }
+        let cell = |n: usize| cells.get(n).map(|s| plain(s)).unwrap_or_default();
+        out.push(PickRow {
+            id,
+            code: cell(0),
+            name: cell(1),
+            credit: cell(3),
+            teacher: cell(5),
+            time: cell(6),
+            place: cell(7),
+            campus: cell(8),
+            chosen: true,
+            ..Default::default()
+        });
     }
+    out
+}
+
+/// 学校这一轮有哪些选课。
+pub async fn rounds() -> Result<Vec<Round>, String> {
+    let url = format!("{}{ROUNDS}", crate::edu::BASE);
+    let (st, body) = crate::sso::fetch_page(&url).await?;
+    if st != 200 {
+        return Err(format!("选课轮次页返回 HTTP {st}"));
+    }
+    if kicked(&body) {
+        return Err("教务会话已失效，请重新登录".into());
+    }
+    Ok(rounds_of(&body))
+}
+
+async fn live(batch: &str) -> Result<SelectCourse, String> {
+    let rs = rounds().await?;
+    if rs.is_empty() {
+        return Ok(SelectCourse {
+            note: "学校现在没有开放的选课轮次".into(),
+            ..Default::default()
+        });
+    }
+    let want = batch.trim();
+    let Some(r) = choose(&rs, want) else {
+        return Err(format!("没找到「{want}」这一轮选课，可能已经结束"));
+    };
+    let r = r.clone();
+    // 进这一轮：服务端把批次写进会话，后面的列表与提交才认。
+    let url = format!("{}{INDEX}?jx0502zbid={}", crate::edu::BASE, crate::sso::urlencode(&r.id));
+    let (st, body) = crate::sso::fetch_page(&url).await?;
+    if st != 200 {
+        return Err(format!("进入选课返回 HTTP {st}"));
+    }
+    if kicked(&body) {
+        return Err("教务会话已失效，请重新登录".into());
+    }
+    let mut sheet = SelectCourse {
+        batch: r.id.clone(),
+        batch_name: if r.name.is_empty() { r.term.clone() } else { r.name.clone() },
+        term: r.term.clone(),
+        window: r.time.clone(),
+        ..Default::default()
+    };
+    let url = format!("{}{LIST}?{}", crate::edu::BASE, filter_query());
+    let mut start = 0usize;
+    loop {
+        let (st, text) = crate::sso::post_form_with_jar(&url, dt_body(start, PAGE)).await?;
+        if st != 200 {
+            return Err(format!("课程列表返回 HTTP {st}"));
+        }
+        if kicked(&text) {
+            return Err("教务会话已失效，请重新登录".into());
+        }
+        let Some(v) = json_of(&text) else {
+            sheet.note = "学校没给课程数据，这一轮可能还没开始或已经结束".into();
+            break;
+        };
+        let rows = v.get("aaData").and_then(|a| a.as_array()).cloned().unwrap_or_default();
+        for o in &rows {
+            sheet.items.push(row_of(o));
+        }
+        sheet.total = count(&v, "iTotalRecords");
+        let want_more = rows.len() >= PAGE
+            && start + PAGE < MAX
+            && (sheet.total == 0 || sheet.items.len() < sheet.total);
+        if !want_more {
+            break;
+        }
+        start += PAGE;
+    }
+    if sheet.note.is_empty() && sheet.items.is_empty() {
+        sheet.note = "这一轮没有可选课程".into();
+    }
+    // 已选以「选课结果」表为准：列表里的 xkzt 不一定标全，退课也只认那边的 id。
+    if let Ok(mine) = picked().await {
+        for p in &mine {
+            match sheet.items.iter_mut().find(|r| r.id == p.id) {
+                Some(r) => r.chosen = true,
+                None => sheet.items.push(p.clone()),
+            }
+        }
+    }
+    sheet.items.sort_by(|a, b| {
+        b.chosen
+            .cmp(&a.chosen)
+            .then_with(|| a.code.cmp(&b.code))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    sheet.chosen = sheet.items.iter().filter(|r| r.chosen).map(|r| r.id.clone()).collect();
+    sheet.ready = !sheet.items.is_empty();
     Ok(sheet)
 }
 
-async fn open(batch: &str) -> Result<String, String> {
-    let url = format!("{}{CLIENT}?batchId={}&xb=&jgxyId=&zyId=", crate::edu::BASE, batch.trim());
-    let (st, mut body) = crate::sso::fetch_page(&url).await?;
-    // 没指定批次时页面可能先给一张「进入选课」表单：POST 空表单让服务端挑默认批次。
-    if batch.trim().is_empty() && st == 200 && !looks_like_client(&body) {
-        let (st2, body2) = crate::sso::post_form_with_jar(&format!("{}{CLIENT}", crate::edu::BASE), Vec::new()).await?;
-        if st2 != 200 {
-            return Err(format!("选课页返回 HTTP {st2}"));
-        }
-        body = body2;
-    } else if st != 200 {
-        return Err(format!("选课页返回 HTTP {st}"));
-    }
-    if kicked(&body) {
-        return Err("教务会话已失效，请重新登录".into());
-    }
-    Ok(body)
-}
-
-/// 提交选 / 退。ids 来自当前列表解析出的课程 id。
+/// 提交选 / 退。ids 是课程列表里的教学班 id。
 pub async fn submit(batch: &str, ids: &[String], pick: bool) -> Result<String, String> {
-    let ids: Vec<String> = ids
-        .iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
-        .collect();
+    let ids = clean_ids(ids);
     if ids.is_empty() {
         return Err("没有要提交的课程".into());
     }
     if offline() {
         return Err("没连上教务：校内直连和学校 WebVPN 都不可用，选课提交需要实时连教务".into());
     }
-    // 提交前重开一次客户端：服务端只在会话里认得当前批次的隐藏字段时才处理选课。
-    let html = open(batch).await?;
-    let sheet = parse_page(&html, batch);
-    if !sheet.ready || sheet.batch.is_empty() {
-        return Err("这一轮选课已经关闭或页面读不出来，先刷新列表再提交".into());
+    // 提交前重读一次列表：一是确认这一轮还开着，二是拿到选课要的 kcid / cfbs。
+    let sheet = live(batch).await?;
+    if !sheet.ready {
+        return Err(if sheet.note.is_empty() {
+            "这一轮选课已经关闭或列表读不出来，先刷新列表再提交".to_string()
+        } else {
+            sheet.note
+        });
     }
-    let (st, body) = crate::sso::post_form_with_jar(
-        &format!("{}{}", crate::edu::BASE, if pick { PICK } else { DROP }),
-        owned(form(&sheet, &Query::default(), Some(&ids))),
-    )
-    .await?;
-    if st != 200 {
-        return Err(format!("提交返回 HTTP {st}"));
+    let mut out = Vec::new();
+    for id in &ids {
+        let row = sheet.items.iter().find(|r| &r.id == id);
+        let body = if pick {
+            let Some(row) = row else {
+                return Err("这一轮的列表里没有这门课，先刷新列表再选".into());
+            };
+            let url = format!(
+                "{}{OPER}?kcid={}&cfbs={}",
+                crate::edu::BASE,
+                crate::sso::urlencode(&row.kcid),
+                crate::sso::urlencode(&row.cfbs)
+            );
+            let form = vec![
+                ("jx0404id", row.id.clone()),
+                ("xkzy", String::new()),
+                ("trjf", String::new()),
+            ];
+            let (st, body) = crate::sso::post_form_with_jar(&url, form).await?;
+            if st != 200 {
+                return Err(format!("提交返回 HTTP {st}"));
+            }
+            body
+        } else {
+            let url = format!("{}{DROP}", crate::edu::BASE);
+            let form = vec![("jx0404id", id.clone())];
+            let (st, body) = crate::sso::post_form_with_jar(&url, form).await?;
+            if st != 200 {
+                return Err(format!("提交返回 HTTP {st}"));
+            }
+            body
+        };
+        if kicked(&body) {
+            return Err("教务会话已失效，请重新登录".into());
+        }
+        out.push(verdict(&body, pick));
     }
-    if kicked(&body) {
-        return Err("教务会话已失效，请重新登录".into());
-    }
-    Ok(verdict(&body, pick))
+    Ok(out.join("；"))
 }
+
 fn cache_key(batch: &str) -> String {
     let b = batch.trim();
     if b.is_empty() {
@@ -207,10 +344,9 @@ fn cache_key(batch: &str) -> String {
     }
 }
 
-fn cached(key: &str, q: &Query) -> Option<Cached<SelectCourse>> {
+fn cached(key: &str) -> Option<Cached<SelectCourse>> {
     let c: Cached<SelectCourse> = crate::edu::read_cached("xk", key)?;
-    // 筛过的结果不能当「这一轮的全部课程」再用。
-    if !q.is_empty() || !c.data.ready {
+    if !c.data.ready {
         return None;
     }
     Some(Cached { data: c.data, cached: true, cached_at: c.cached_at, v: CACHE_VERSION })
@@ -224,594 +360,437 @@ fn write_cache(key: &str, sheet: &SelectCourse) {
     );
 }
 
-/// 组装提交用的表单：页面隐藏字段打底，缺的键补上。
-fn form(sheet: &SelectCourse, q: &Query, ids: Option<&[String]>) -> Vec<(String, String)> {
-    let mut f: Vec<(String, String)> = sheet.params.clone();
-    let add = |f: &mut Vec<(String, String)>, k: &str, v: String| {
-        if !f.iter().any(|(n, _)| n == k) {
-            f.push((k.to_string(), v));
-        }
-    };
-    add(&mut f, "batchId", sheet.batch.clone());
-    match ids {
-        None => {
-            for (k, v) in q.params() {
-                add(&mut f, k, v);
-            }
-        }
-        Some(ids) => {
-            let list = ids.join(",");
-            add(&mut f, "changeSelId", list.clone());
-            add(&mut f, "ids", list.clone());
-            add(&mut f, "delSelId", list);
-        }
-    }
-    f.into_iter()
-        .filter(|(k, _)| !k.is_empty())
-        .collect()
-}
-
-/// reqwest 的表单接口吃 &[(K, V)]；键的名字来自页面解析，借成一次请求用的字符串。
-fn owned(f: Vec<(String, String)>) -> Vec<(&'static str, String)> {
-    f.into_iter().map(|(k, v)| (leak(k), v)).collect()
-}
-
-fn leak(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
-}
-
 fn kicked(html: &str) -> bool {
     crate::edu::kicked(html)
 }
+
+/// 界面上有搜索框，这里一次把列表拿全；筛选在本地做，省一次请求。
+fn filter_query() -> &'static str {
+    "kcxx=&skls=&skxq=&endJc=&skjc=&sfym=false&sfct=false&szjylb=&sfxx=false&skfs="
+}
+
+/// DataTables 服务端分页的请求体（jQuery 会把 name/value 数组序列成表单）。
+fn dt_body(start: usize, len: usize) -> Vec<(&'static str, String)> {
+    vec![
+        ("sEcho", "1".to_string()),
+        ("iColumns", "0".to_string()),
+        ("sColumns", String::new()),
+        ("iDisplayStart", start.to_string()),
+        ("iDisplayLength", len.to_string()),
+        ("sSearch", String::new()),
+        ("bRegex", "false".to_string()),
+        ("iSortingCols", "0".to_string()),
+    ]
+}
+
+fn clean_ids(ids: &[String]) -> Vec<String> {
+    ids.iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 64
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+        .collect()
+}
+
 // ---------- 解析 ----------
 
-fn attr(tag: &str, name: &str) -> Option<String> {
-    let key = format!("{name}=");
-    let mut rest = tag;
-    while let Some(i) = rest.find(&key) {
-        // 属性名前面必须是空白，"data-id=" 里不能抠出 "id="。
-        let ok = rest[..i].chars().next_back().map_or(true, |c| c.is_whitespace());
-        if ok {
-            let after = &rest[i + key.len()..];
-            let q = after.chars().next().filter(|c| *c == '"' || *c == '\'');
-            return match q {
-                Some(q) => after[1..].split(q).next().map(|s| s.trim().to_string()),
-                None => after
-                    .split(|c: char| c.is_whitespace() || c == '>')
-                    .next()
-                    .map(|s| s.trim().to_string()),
-            };
-        }
-        rest = &rest[i + key.len()..];
+fn choose<'a>(rs: &'a [Round], batch: &str) -> Option<&'a Round> {
+    let want = batch.trim();
+    if want.is_empty() {
+        return rs.first();
     }
-    None
+    rs.iter().find(|r| r.id.eq_ignore_ascii_case(want) || r.name.contains(want))
 }
 
-/// 页面里某类开始标签的属性串列表（`<input …>` → `「type="hidden" name="x"」`）。
-fn tags(html: &str, name: &str) -> Vec<String> {
-    let open = format!("<{name}");
+fn rounds_of(html: &str) -> Vec<Round> {
     let mut out = Vec::new();
     let mut rest = html;
-    while let Some(i) = rest.find(&open) {
-        let tail = &rest[i + open.len()..];
-        let Some(gt) = tail.find('>') else { break };
-        out.push(tail[..gt].to_string());
-        rest = &tail[gt + 1..];
-    }
-    out
-}
-
-fn inputs(html: &str) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    for tag in tags(html, "input") {
-        let Some(name) = attr(&tag, "name") else { continue };
-        if name.is_empty() {
-            continue;
-        }
-        let kind = attr(&tag, "type").unwrap_or_default().to_lowercase();
-        if kind == "checkbox" || kind == "radio" || kind == "button" || kind == "submit" {
-            continue;
-        }
-        let v = attr(&tag, "value").unwrap_or_default();
-        if let Some(slot) = out.iter_mut().find(|(k, _)| *k == name) {
-            slot.1 = v;
-        } else {
-            out.push((name, v));
-        }
-    }
-    out
-}
-
-fn looks_like_client(html: &str) -> bool {
-    html.contains("xxk_client") || html.contains("xkSubmit") || html.contains("selectKpCourseId")
-}
-
-fn batch_name(html: &str) -> String {
-    let Some(i) = html.find("<title>") else { return String::new() };
-    let tail = &html[i + 7..];
-    let end = tail.find("</title>").unwrap_or(tail.len().min(120));
-    cell_text(&tail[..end])
-}
-
-/// 表头里的列名对应哪个字段。按包含匹配，页面在列名后加单位也认。
-pub fn field_of(head: &str) -> Option<&'static str> {
-    let h = head.trim();
-    let hit = |parts: &[&str]| parts.iter().any(|p| h.contains(p));
-    if hit(&["编号", "代码"]) {
-        return Some("code");
-    }
-    if hit(&["课程名称", "科目"]) || h == "课程" {
-        return Some("name");
-    }
-    if hit(&["教师", "老师", "授课人"]) {
-        return Some("teacher");
-    }
-    if hit(&["学分"]) {
-        return Some("credit");
-    }
-    if hit(&["学时"]) {
-        return Some("hours");
-    }
-    if hit(&["校区", "上课地", "地点", "场地", "教室"]) {
-        return Some("campus");
-    }
-    if hit(&["时间", "节次", "时段"]) {
-        return Some("time");
-    }
-    if hit(&["开课院", "开课学院", "开课部门", "开课单位", "学院", "院系"]) {
-        return Some("dept");
-    }
-    if hit(&["专业"]) {
-        return Some("major");
-    }
-    if hit(&["班级", "面向", "教学班", "上课班"]) {
-        return Some("classes");
-    }
-    None
-}
-fn row_filled(row: &[String]) -> usize {
-    row.iter().filter(|c| !c.trim().is_empty()).count()
-}
-
-/// 把整页拆成 table 片段（不嵌套表格时就是一段）。
-fn tables(html: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut rest = html;
-    while let Some(i) = rest.find("<table") {
-        let tail = &rest[i..];
-        let Some(end) = tail.find("</table>") else { break };
-        out.push(&tail[..end]);
-        rest = &tail[end + 8..];
-    }
-    out
-}
-
-/// 表格的表头行：优先 <thead> 里的那一行，没有就找第一行「大部分单元格是列名」的。
-fn header_cells(tbl: &str) -> Vec<String> {
-    if let Some(i) = tbl.find("<thead") {
-        let tail = &tbl[i..];
-        let seg = tail.split("</thead>").next().unwrap_or(tail);
-        let rows = crate::edu::table_rows(seg);
-        if let Some(r) = rows.into_iter().find(|r| row_filled(r) >= 3) {
-            return r;
-        }
-    }
-    for row in crate::edu::table_rows(tbl) {
-        let hits = row.iter().filter(|c| field_of(c).is_some()).count();
-        if row_filled(&row) >= 3 && hits >= 2 {
-            return row;
-        }
-    }
-    Vec::new()
-}
-
-/// 课程 id：强智在每行的勾选框 `value` 或行 `id="c_101"` 上带。
-/// 勾选框与行按出现顺序一一对应，所以先从原文取一遍顺序，再按行序号配上。
-fn row_ids(body: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    // 1) 可见勾选框：<input type=checkbox name="ids" value="101"
-    let mut rest = body;
-    while let Some(i) = rest.find("<input") {
-        let tail = &rest[i + 7..];
-        let Some(gt) = tail.find('>') else { break };
-        let tag = &tail[..gt];
-        let kind = attr(tag, "type").unwrap_or_default().to_lowercase();
-        let name = attr(tag, "name").unwrap_or_default();
-        let value = attr(tag, "value").unwrap_or_default();
-        if kind == "checkbox" && name == "ids" && !value.is_empty() && value.chars().all(|c| c.is_ascii_digit()) {
-            out.push(value);
-        }
-        rest = &tail[gt + 1..];
-    }
-    if !out.is_empty() {
-        return out;
-    }
-    // 2) 行级 id：<tr id="c_101">；<tr id="101">
-    let mut rest = body;
     while let Some(i) = rest.find("<tr") {
-        let tail = &rest[i + 3..];
-        let Some(gt) = tail.find('>') else { break };
-        let tag = &tail[..gt];
-        let id = attr(tag, "id").unwrap_or_default();
-        let digits: String = id.chars().filter(|c| c.is_ascii_digit()).collect();
-        out.push(digits);
-        rest = &tail[gt + 1..];
-    }
-    out
-}
-/// 已经选上的课程 id：勾选态、行样式类、「已选」标记三种写法都认。
-fn chosen_ids(body: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut add = |s: String| {
-        if !s.is_empty() && !out.contains(&s) {
-            out.push(s);
-        }
-    };
-    for tag in tags(body, "input") {
-        let kind = attr(&tag, "type").unwrap_or_default().to_lowercase();
-        let value = attr(&tag, "value").unwrap_or_default();
-        if kind != "checkbox" || !value.chars().all(|c| c.is_ascii_digit() || c == ',') || value.is_empty() {
+        let tail = &rest[i..];
+        let Some(end) = tail.find("</tr>") else {
+            break;
+        };
+        let block = &tail[..end];
+        rest = &tail[end + 5..];
+        // 批次号在 onclick 属性里，剥掉标签就没了，只能按整行原文找。
+        let Some(id) = batch_of(block) else {
             continue;
-        }
-        let checked = tag.split_whitespace().any(|w| w == "checked" || w == "checked=\"checked\"" || w == "checked='checked'");
-        if checked {
-            add(value);
-        }
-    }
-    for tag in tags(body, "tr") {
-        let cls = attr(&tag, "class").unwrap_or_default();
-        if cls.contains("checked") || cls.contains("selected") || cls.contains("chosen") || cls.contains("active") {
-            let digits: String = attr(&tag, "id").unwrap_or_default().chars().filter(|c| c.is_ascii_digit()).collect();
-            add(digits);
-        }
-    }
-    for head in ["remindKc(", "已选(", "已选（"] {
-        let mut rest = body;
-        while let Some(i) = rest.find(head) {
-            let tail = &rest[i + head.len()..];
-            let digits: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
-            add(digits);
-            rest = tail;
-        }
+        };
+        let cells = crate::edu::split_cells(block);
+        let cell = |i: usize| cells.get(i).cloned().unwrap_or_default();
+        out.push(Round { id, term: cell(0), name: cell(1), time: cell(2) });
     }
     out
 }
 
-/// 课程表格：表头 + 数据行。认不出课程列时返回空，由调用方按页面正文兜底。
-pub fn course_table(html: &str) -> (Vec<String>, Vec<Vec<String>>) {
-    let ids = row_ids(html);
-    for tbl in tables(html) {
-        let head = header_cells(tbl);
-        if head.is_empty() {
-            continue;
-        }
-        let mut rows: Vec<Vec<String>> = Vec::new();
-        for row in crate::edu::table_rows(tbl) {
-            if row == head || row_filled(&row) < 2 {
-                continue;
-            }
-            let joined = row.join(" ");
-            if joined.contains("未查询到数据") || joined.contains("暂无数据") || joined.contains("请选择") {
-                continue;
-            }
-            if row.iter().filter(|c| field_of(c).is_some()).count() >= 2 && row_filled(&row) >= 3 {
-                continue;
-            }
-            rows.push(row);
-        }
-        if !rows.is_empty() {
-            let _ = &ids;
-            return (head, rows);
-        }
-    }
-    (Vec::new(), Vec::new())
+/// 从 toxk(批次号) 里抠出 32 位批次号（页面里是 &#39; 转义过的引号）。
+/// 函数定义 toxk(jx0502zbid) 里没有 32 位连续十六进制，自然落空。
+fn batch_of(cell: &str) -> Option<String> {
+    batch_of_any(cell, "toxk(")
 }
 
-fn row_of(head: &[String], cells: &[String], id: &str) -> PickRow {
-    let mut r = PickRow { id: id.to_string(), ..Default::default() };
-    for (i, h) in head.iter().enumerate() {
-        let Some(f) = field_of(h) else { continue };
-        let Some(v) = cells.get(i).map(|c| c.trim().to_string()) else { continue };
-        match f {
-            "code" => r.code = v,
-            "name" => r.name = v,
-            "teacher" => r.teacher = v,
-            "credit" => r.credit = v,
-            "hours" => r.hours = v,
-            "campus" => {
-                if v.contains("周") || v.contains("节") {
-                    r.time = join(&r.time, &v);
-                } else {
-                    r.campus = v;
-                }
-            }
-            "time" => r.time = join(&r.time, &v),
-            "dept" => r.dept = v,
-            "major" => r.major = v,
-            "classes" => r.classes = v,
-            _ => {}
+/// 从某个函数调用的括号里抠出一段 32 位十六进制 id。
+fn batch_of_any(cell: &str, call: &str) -> Option<String> {
+    let mut rest = cell;
+    while let Some(i) = rest.find(call) {
+        let tail = &rest[i + call.len()..];
+        let end = tail.find(')').unwrap_or(tail.len());
+        if let Some(v) = first_quoted(&tail[..end]) {
+            return Some(v);
         }
+        // 函数定义 toxk(jx0502zbid) 里没有引号，跳过继续找下一次调用。
+        rest = &tail[end..];
     }
-    for (i, h) in head.iter().enumerate() {
-        if field_of(h).is_some() {
-            continue;
-        }
-        let Some(v) = cells.get(i) else { continue };
-        let v = v.trim();
-        if v.is_empty() {
-            continue;
-        }
-        r.extra.push((h.trim().to_string(), v.to_string()));
-    }
-    if cells.len() > head.len() {
-        for c in cells.iter().skip(head.len()) {
-            let v = c.trim();
-            if !v.is_empty() {
-                r.rest.push(v.to_string());
-            }
-        }
-    }
-    if r.name.is_empty() {
-        r.name = cells
-            .iter()
-            .find(|c| !c.trim().is_empty() && !c.trim().chars().all(|ch| ch.is_ascii_digit()))
-            .map(|c| c.trim().to_string())
-            .unwrap_or_default();
-    }
-    r
+    None
 }
 
-fn join(a: &str, b: &str) -> String {
-    if a.is_empty() {
-        b.to_string()
-    } else if b.is_empty() {
-        a.to_string()
-    } else {
-        format!("{a} {b}")
-    }
-}
-fn student_info(html: &str) -> Vec<(String, String)> {
-    let named = [
-        ("xnxq01id", "学期"),
-        ("jx0502zbid", "选课轮次"),
-        ("xkkxid", "选课类别"),
-        ("ssnj", "年级"),
-        ("zyid", "专业"),
-        ("jgxyid", "院系"),
-        ("xb", "性别"),
-    ];
-    let all = inputs(html);
-    let mut out: Vec<(String, String)> = Vec::new();
-    for (key, label) in named {
-        if let Some((_, v)) = all.iter().find(|(k, _)| k == key) {
-            if !v.is_empty() {
-                out.push((label.to_string(), v.clone()));
-            }
-        }
-    }
-    out
+/// 括号里第一个引号串（页面把引号写成 &#39;，先还原实体）。
+fn first_quoted(s: &str) -> Option<String> {
+    let t = crate::edu::decode(s);
+    let start = t.find(['\'', '"'])?;
+    let q = t.as_bytes()[start] as char;
+    let rest = &t[start + 1..];
+    let end = rest.find(q)?;
+    let v = rest[..end].trim().to_string();
+    (!v.is_empty()).then_some(v)
 }
 
-/// 解析选课客户端整页。
-pub fn parse_page(html: &str, batch: &str) -> SelectCourse {
-    let params = inputs(html);
-    let batch = if batch.trim().is_empty() {
-        params
-            .iter()
-            .find(|(k, _)| k == "batchId")
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default()
-    } else {
-        batch.trim().to_string()
-    };
-    let (head, rows) = course_table(html);
-    let ids = row_ids(html);
-    let mut items = Vec::new();
-    for (i, row) in rows.iter().enumerate() {
-        // 勾选框数量与数据行数量对不上时（比如某些行没有勾选框）不能硬套序号。
-        let id = if ids.len() == rows.len() { ids[i].clone() } else { String::new() };
-        items.push(row_of(&head, row, &id));
+fn json_of(text: &str) -> Option<Value> {
+    let t = text.trim();
+    if let Some(v) = parse_json(t) {
+        return Some(v);
     }
-    SelectCourse {
-        batch,
-        batch_name: batch_name(html),
-        params,
-        items,
-        chosen: chosen_ids(html),
-        stu: student_info(html),
-        ready: looks_like_client(html),
-        text: leftover_text(html),
+    let a = t.find('{')?;
+    let b = t.rfind('}')?;
+    if b <= a {
+        return None;
     }
+    parse_json(&t[a..=b])
 }
 
-fn leftover_text(html: &str) -> String {
-    let mut out = String::new();
-    let mut in_tag = false;
-    let mut in_script = false;
-    let mut rest = html;
-    while !rest.is_empty() {
-        let lower = rest.get(..8).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
-        if rest.starts_with('<') && lower.starts_with("<script") {
-            in_script = true;
-        }
-        if rest.starts_with('<') && rest.get(..9).map_or(false, |s| s.eq_ignore_ascii_case("</script")) {
-            in_script = false;
-        }
-        let Some(c) = rest.chars().next() else { break };
-        match c {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag && !in_script => out.push(c),
-            _ => {}
-        }
-        rest = &rest[c.len_utf8()..];
-    }
-    cell_text(&out).chars().take(600).collect()
-}
-
-/// 把服务端回话变成一句能看懂的结果（强智回纯文本或一段 alert）。
-pub fn verdict(body: &str, pick: bool) -> String {
-    let text = cell_text(&strip_script(body));
-    let low = text.to_lowercase();
-    let ok_word = if pick { "选课成功" } else { "退课成功" };
-    if text.contains("成功") || (low.contains("success") && !low.contains("false")) {
-        return ok_word.to_string();
-    }
-    if text.is_empty() {
-        return "服务端没有回话，回到列表确认结果".to_string();
-    }
-    let brief: String = text.chars().take(120).collect();
-    if text.contains("已经选") || text.contains("已选过") {
-        return format!("这门课已经选过（{brief}）");
-    }
-    if text.contains("名额") || text.contains("人数") || text.contains("已满") || text.contains("容量") || text.contains("限选") {
-        return format!("课程已满或超出人数限制（{brief}）");
-    }
-    if text.contains("冲突") {
-        return format!("没有通过：课表冲突（{brief}）");
-    }
-    if text.contains("未开放") || text.contains("不能") || text.contains("无法") || text.contains("禁止") || text.contains("不允许") || text.contains("限制") {
-        return format!("学校不允许这次操作（{brief}）");
-    }
-    brief
-}
-
-/// 服务端用脚本（alert / location）回话时，文字在引号里；纯 HTML 回话时，文字在标签外。
-fn strip_script(s: &str) -> String {
+/// 校外走 WebVPN 时，网关会往 JSON 字符串值里插一段 vpn_rewrite 的 script，
+/// 里面带裸双引号，直接把 JSON 打断；那一段对界面没有意义，先整段删掉。
+fn drop_scripts(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     loop {
-        let lower = rest.to_lowercase();
-        let Some(i) = lower.find("<script") else {
+        let Some(i) = rest.find("<script") else {
             out.push_str(rest);
             return out;
         };
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
-        let ltail = tail.to_lowercase();
-        let Some(e) = ltail.find("</script>") else {
-            out.push_str(&script_strings(tail));
-            return out;
-        };
-        out.push_str(&script_strings(&tail[..e]));
-        rest = &tail[e + 9..];
+        match tail.find("</script>") {
+            Some(e) => rest = &tail[e + 9..],
+            None => return out,
+        }
     }
 }
 
-fn script_strings(s: &str) -> String {
-    let mut out = String::new();
+/// 去掉文本里的标签并压成一行：网关塞进来的 br 与转义片段不该出现在列表上。
+fn plain(s: &str) -> String {
+    // 换行标签先变成分隔符，否则多段上课时间会粘成一串。
+    let mut t = String::with_capacity(s.len());
     let mut rest = s;
-    while let Some(i) = rest.find(['\'', '"']) {
-        let q = rest.as_bytes()[i] as char;
-        let after = &rest[i + 1..];
-        match after.find(q) {
-            Some(e) => {
-                out.push(' ');
-                out.push_str(&after[..e]);
-                out.push(' ');
-                rest = &after[e + 1..];
+    loop {
+        let lower = rest.to_lowercase();
+        match lower.find("<br") {
+            Some(i) => {
+                t.push_str(&rest[..i]);
+                t.push('；');
+                let tail = &rest[i..];
+                match tail.find('>') {
+                    Some(e) => rest = &tail[e + 1..],
+                    None => break,
+                }
             }
-            None => break,
+            None => {
+                t.push_str(rest);
+                break;
+            }
         }
     }
-    out
+    let mut out = String::with_capacity(t.len());
+    let mut in_tag = false;
+    for c in t.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let mut t = out.replace("&nbsp;", " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    // 学校把同一段重复写好几遍（地点尤其明显），分段去重后再拼回去。
+    let mut seen: Vec<&str> = Vec::new();
+    for part in t.split('；').map(|x| x.trim()).filter(|x| !x.is_empty()) {
+        if !seen.contains(&part) {
+            seen.push(part);
+        }
+    }
+    seen.join("；")
+}
+
+/// 选课列表里上课时间等字段带裸换行 / 制表符，严格 JSON 解析会直接拒收；
+/// 学校页面自己用 eval 绕过，这里改成把字符串内部的裸控制字符转义。
+fn parse_json(t: &str) -> Option<Value> {
+    if let Ok(v) = serde_json::from_str::<Value>(t) {
+        return Some(v);
+    }
+    let t = drop_scripts(t);
+    if let Ok(v) = serde_json::from_str::<Value>(&t) {
+        return Some(v);
+    }
+    let t = t.as_str();
+    let mut fixed = String::with_capacity(t.len() + 32);
+    let mut in_str = false;
+    let mut escaped = false;
+    for c in t.chars() {
+        if !in_str {
+            if c == '"' {
+                in_str = true;
+            }
+            fixed.push(c);
+            continue;
+        }
+        if escaped {
+            fixed.push(c);
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => {
+                fixed.push(c);
+                escaped = true;
+            }
+            '"' => {
+                fixed.push(c);
+                in_str = false;
+            }
+            '\n' => fixed.push_str("\\n"),
+            '\r' => fixed.push_str("\\r"),
+            '\t' => fixed.push_str("\\t"),
+            c if (c as u32) < 0x20 => fixed.push(' '),
+            c => fixed.push(c),
+        }
+    }
+    serde_json::from_str::<Value>(&fixed).ok()
+}
+
+fn s(v: &Value, k: &str) -> String {
+    match v.get(k) {
+        Some(Value::String(x)) => x.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::Bool(b)) => b.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn count(v: &Value, k: &str) -> usize {
+    match v.get(k) {
+        Some(Value::Number(n)) => n.as_u64().unwrap_or(0) as usize,
+        Some(Value::String(x)) => x.trim().parse().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn row_of(v: &Value) -> PickRow {
+    let mut r = PickRow {
+        id: s(v, "jx0404id"),
+        code: s(v, "kch"),
+        name: s(v, "kcmc"),
+        teacher: s(v, "skls"),
+        credit: s(v, "xf"),
+        campus: s(v, "xqmc"),
+        dept: s(v, "ktmc"),
+        classes: s(v, "tsTskflMc"),
+        time: s(v, "sksj"),
+        place: s(v, "skdd"),
+        kcid: s(v, "jx02id"),
+        cfbs: s(v, "cfbs"),
+        taken: plain(&s(v, "xkrs")),
+        left: plain(&s(v, "syrs")),
+        conflict: plain(&s(v, "ctsm")),
+        chosen: s(v, "xkzt") == "9",
+        ..Default::default()
+    };
+    // 网关会往文本里塞标签，界面只该看到文字。
+    for f in [
+        &mut r.code,
+        &mut r.name,
+        &mut r.teacher,
+        &mut r.credit,
+        &mut r.campus,
+        &mut r.dept,
+        &mut r.classes,
+        &mut r.time,
+        &mut r.place,
+    ] {
+        *f = plain(f);
+    }
+    r.extra = [("剩余名额", r.left.clone()), ("已选", r.taken.clone()), ("冲突", r.conflict.clone())]
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    r
+}
+
+/// 把学校回的话翻成人能看的结论。
+pub fn verdict(body: &str, pick: bool) -> String {
+    let v = json_of(body);
+    let msg = v.as_ref().map(|v| s(v, "message")).unwrap_or_default();
+    let ok = v
+        .as_ref()
+        .and_then(|v| v.get("success"))
+        .and_then(|x| x.as_bool())
+        .unwrap_or(false);
+    if ok {
+        return if pick { "选课成功".to_string() } else { "退课成功".to_string() };
+    }
+    if v.is_some() && !ok && msg.is_empty() {
+        return "学校没通过，也没给原因（多半是这门课已经不在可选范围）".to_string();
+    }
+    if msg.contains("人数已满") || msg.contains("已满") {
+        return "课程已满，没抢到名额".to_string();
+    }
+    if msg.contains("冲突") {
+        return format!("课表冲突：{msg}");
+    }
+    if !msg.is_empty() {
+        return msg;
+    }
+    let t = cell_text(body);
+    if t.is_empty() {
+        return "学校没有回话，刷新列表看有没有选上".to_string();
+    }
+    t.chars().take(120).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const PAGE: &str = r#"<html><head><title>2026-2027-1 学期公共选修课（第一轮）选课</title></head><body>
-<form name="form1" method="post" action="/jsxsd/xkkp/xxk_client.jsp">
-<input type="hidden" name="batchId" value="20261207143000123456"/>
-<input type="hidden" name="xnxq01id" value="2026-2027-1"/>
-<input type="hidden" name="jx0502zbid" value="7AB2"/>
-<input type="hidden" name="xb" value="女"/>
-<input type="button" value="选课" onclick='xkSubmit(1)'/>
-<table class="Nsb_r_list Nsb_table">
-<thead><tr><th><input type="checkbox" onclick='checkAll(this)'/></th><th>序号</th><th>课程编号</th><th>课程名称</th><th>学分</th><th>学时</th><th>授课教师</th><th>开课院系</th><th>上课时间</th><th>校区</th><th>面向对象</th><th>操作</th></tr></thead>
-<tbody>
-<tr id="c_101"><td><input type="checkbox" name="ids" value="101"/></td><td>1</td><td>M1001</td><td>医学伦理学</td><td>1.0</td><td>16</td><td>张三</td><td>人文学院</td><td>周三第1-2节</td><td>番禺</td><td>全校</td><td><a href=# onclick='select(101)'>选课</a></td></tr>
-<tr id="c_102" class="checked"><td><input type="checkbox" name="ids" value="102" checked/></td><td>2</td><td>M1002</td><td>医学文献检索</td><td>1.5</td><td>24</td><td>李四</td><td>图书馆</td><td>周四第3-4节</td><td>越秀</td><td>23生物技术</td><td><a href=# onclick='notSelect(102)'>退课</a></td></tr>
-</tbody></table>
-</form></body></html>"#;
+    const LC: &str = r#"<table><tr><th>学年学期</th><th>选课名称</th><th>选课时间</th><th>操作</th></tr>
+<tr><td>2026-2027-2</td><td>2027年春季学期公共选修课选课</td><td>2026-12-07 13:00~2026-12-08 21:00　每天:(09:00-21:00)</td>
+<td><a onclick="toxk(&#39;35C61431E6434B55B16B1F28FF5F85B6&#39;)">进入选课</a></td></tr></table>"#;
 
     #[test]
-    fn page_parses_courses_and_batch() {
-        let s = parse_page(PAGE, "");
-        assert!(s.ready);
-        assert_eq!(s.batch, "20261207143000123456");
-        assert!(s.batch_name.contains("公共选修课"), "{}", s.batch_name);
-        assert_eq!(s.items.len(), 2);
-        let a = &s.items[0];
-        assert_eq!(a.id, "101");
-        assert_eq!(a.code, "M1001");
-        assert_eq!(a.name, "医学伦理学");
-        assert_eq!(a.teacher, "张三");
-        assert_eq!(a.credit, "1.0");
-        assert_eq!(a.hours, "16");
-        assert_eq!(a.time, "周三第1-2节");
-        assert_eq!(a.dept, "人文学院");
-        assert_eq!(a.campus, "番禺");
-        assert_eq!(a.classes, "全校");
-        assert_eq!(s.items[1].name, "医学文献检索");
-        assert_eq!(s.chosen, vec!["102".to_string()]);
-        assert!(s.params.iter().any(|(k, v)| k == "batchId" && v == "20261207143000123456"));
-        assert!(s.stu.iter().any(|(k, v)| k == "学期" && v == "2026-2027-1"));
+    fn rounds_parse_batch_and_window() {
+        let rs = rounds_of(LC);
+        assert_eq!(rs.len(), 1);
+        assert_eq!(rs[0].id, "35C61431E6434B55B16B1F28FF5F85B6");
+        assert_eq!(rs[0].term, "2026-2027-2");
+        assert_eq!(rs[0].name, "2027年春季学期公共选修课选课");
+        assert!(rs[0].time.contains("每天:(09:00-21:00)"));
     }
 
     #[test]
-    fn form_carries_hidden_fields_once() {
-        let s = parse_page(PAGE, "");
-        let f = form(&s, &Query::default(), None);
-        assert_eq!(f.iter().filter(|(k, _)| *k == "batchId").count(), 1);
+    fn batch_of_ignores_function_definition() {
+        assert_eq!(batch_of("function toxk(jx0502zbid){return 1}"), None);
         assert_eq!(
-            f.iter().find(|(k, _)| *k == "batchId").map(|(k, v)| (k.as_str(), v.as_str())),
-            Some(("batchId", "20261207143000123456")),
+            batch_of("toxk(&#39;35C61431E6434B55B16B1F28FF5F85B6&#39;)").as_deref(),
+            Some("35C61431E6434B55B16B1F28FF5F85B6")
         );
-        assert!(f.iter().any(|(k, _)| *k == "jx0502zbid"));
-        let f2 = form(&s, &Query { kcmc: "检索".into(), ..Default::default() }, None);
-        assert!(f2.iter().any(|(k, v)| *k == "kcmc" && v == "检索"));
-        let f3 = form(&s, &Query::default(), Some(&["102".to_string()]));
-        assert!(f3.iter().any(|(k, v)| *k == "ids" && v == "102"));
-        assert!(f3.iter().any(|(k, v)| *k == "changeSelId" && v == "102"));
     }
 
     #[test]
-    fn form_adds_batch_when_page_lacks_it() {
-        let s = parse_page("<html><body>xxk_client</body></html>", "987");
-        let f = form(&s, &Query::default(), None);
-        assert!(f.iter().any(|(k, v)| *k == "batchId" && v == "987"));
+    fn choose_prefers_named_round() {
+        let rs = rounds_of(LC);
+        assert_eq!(choose(&rs, "").unwrap().term, "2026-2027-2");
+        assert!(choose(&rs, "35C61431E6434B55B16B1F28FF5F85B6").is_some());
+        assert!(choose(&rs, "公共选修课").is_some());
+        assert!(choose(&rs, "F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0").is_none());
+    }
+
+    const AA: &str = r#"{"sEcho":1,"iTotalRecords":2,"aaData":[
+{"kch":"012301","kcmc":"老子道德经","kxh":"01","xf":"1.5","skls":"张三","sksj":"星期一第9-10节","skdd":"A2-201","xqmc":"番禺校区","xkrs":"40","syrs":"10","ctsm":"","tsTskflMc":"人文社会科学类","ktmc":"马克思主义学院","xkzt":"9","jx0404id":"1234567","jx02id":"7654321","cfbs":"0"},
+{"kch":"012302","kcmc":"影视鉴赏","xf":"2","skls":"李四","sksj":"星期二第5-6节","skdd":"B1-101","xqmc":"越秀校区","xkrs":"50","syrs":"0","ctsm":"与必修课冲突","tsTskflMc":"语言文学与艺术","ktmc":"艺术教研室","xkzt":"0","jx0404id":"1234568","jx02id":"7654322","cfbs":"1"}]}"#;
+
+    #[test]
+    fn rows_come_from_json() {
+        let v = json_of(AA).unwrap();
+        assert_eq!(count(&v, "iTotalRecords"), 2);
+        let rows = v.get("aaData").and_then(|a| a.as_array()).unwrap();
+        let a = row_of(&rows[0]);
+        assert_eq!(a.id, "1234567");
+        assert_eq!(a.kcid, "7654321");
+        assert_eq!(a.name, "老子道德经");
+        assert_eq!(a.credit, "1.5");
+        assert_eq!(a.place, "A2-201");
+        assert_eq!(a.classes, "人文社会科学类");
+        assert!(a.chosen, "xkzt=9 应该是已选");
+        assert!(a.extra.iter().any(|(k, v)| k == "剩余名额" && v == "10"));
+        let b = row_of(&rows[1]);
+        assert!(!b.chosen);
+        assert!(b.extra.iter().any(|(k, _)| k == "冲突"));
     }
 
     #[test]
-    fn verdict_maps_common_replies() {
-        assert_eq!(verdict("<script>alert('选课成功！')</script>", true), "选课成功");
-        assert_eq!(verdict("退选成功！", false), "退课成功");
-        assert!(verdict("该课程人数已满", true).contains("人数"));
-        assert!(verdict("上课时间冲突", true).contains("冲突"));
-        assert!(verdict("[{\"code\":0,\"msg\":\"x\"}]", true).contains("code"));
+    fn verdict_reads_success_and_common_replies() {
+        assert_eq!(verdict(r#"{"success":true,"message":"选课成功"}"#, true), "选课成功");
+        assert_eq!(verdict(r#"{"success":true,"message":"退课成功"}"#, false), "退课成功");
+        assert_eq!(verdict(r#"{"success":false,"message":"该课程人数已满"}"#, true), "课程已满，没抢到名额");
+        assert!(verdict(r#"{"success":false,"message":"与已有课程时间冲突"}"#, true).contains("课表冲突"));
+        assert_eq!(verdict(r#"{"success":false,"message":"不在选课时间范围内"}"#, true), "不在选课时间范围内");
     }
 
     #[test]
-    fn attr_matches_whole_name() {
-        assert_eq!(attr(" data-id=\"9\" id='7'", "id").as_deref(), Some("7"));
-        assert_eq!(attr(" type=checkbox value=12 checked", "value").as_deref(), Some("12"));
-        assert_eq!(attr("", "id"), None);
+    fn json_of_tolerates_wrapped_body() {
+        assert!(json_of("  \n<html>{\"aaData\":[]}<br></html>").is_some());
+        assert!(json_of("<html>提示：系统功能暂未开放</html>").is_none());
     }
 
     #[test]
-    fn unready_page_is_not_a_list() {
-        let s = parse_page("<html><body>选课未开放</body></html>", "123");
-        assert!(!s.ready);
-        assert!(s.items.is_empty());
-        assert!(!s.text.is_empty());
+    fn dt_body_carries_paging() {
+        let f = dt_body(400, PAGE);
+        let get = |k: &str| f.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        assert_eq!(get("iDisplayStart").as_deref(), Some("400"));
+        assert_eq!(get("iDisplayLength").as_deref(), Some("200"));
+        assert_eq!(get("sEcho").as_deref(), Some("1"));
+    }
+
+    const PICKED_HTML: &str = r#"<table><thead><tr><th>课程编号</th><th>课程名称</th><th>授课方式</th><th>学分</th><th>课程属性</th><th>上课教师</th><th>上课时间</th><th>上课地点</th><th>上课校区</th><th>选修类型</th><th>选课状态</th><th>操作</th></tr></thead>
+<tbody><tr><td>012301</td><td>老子道德经</td><td>面授</td><td>1.5</td><td>通识</td><td>张三</td><td>星期一第9-10节</td><td>A2-201</td><td>番禺校区</td><td>公选</td><td>已选</td>
+<td><a onclick="xstkOper(&#39;A63CA2CF770F45E1BB06FBE9E896834B&#39;)">退选</a></td></tr></tbody></table>"#;
+
+    #[test]
+    fn picked_table_gives_ids_and_columns() {
+        let rows = picked_of(PICKED_HTML);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "A63CA2CF770F45E1BB06FBE9E896834B");
+        assert_eq!(rows[0].code, "012301");
+        assert_eq!(rows[0].name, "老子道德经");
+        assert_eq!(rows[0].credit, "1.5");
+        assert_eq!(rows[0].teacher, "张三");
+        assert_eq!(rows[0].place, "A2-201");
+        assert!(rows[0].chosen);
     }
 
     #[test]
-    fn legacy_result_table_is_not_courses() {
-        let html = r#"<table><tr><th>序号</th><th>选课名称</th><th>选课类别</th></tr><tr><td>1</td><td>专业选修课</td><td>预选</td></tr></table>"#;
-        let s = parse_page(html, "1");
-        assert!(s.items.is_empty());
+    fn vpn_injected_script_is_dropped_before_json() {
+        // 校外走 WebVPN 时网关会往字符串值里插 script，里面的裸双引号会打断 JSON。
+        let raw = "{\"aaData\":[{\"kcmc\":\"<script>var k = \"x\";</script><br>影视鉴赏\"}]}";
+        let v = json_of(raw).expect("去掉注入的 script 后应该能解析");
+        let rows = v.get("aaData").and_then(|a| a.as_array()).unwrap();
+        assert_eq!(row_of(&rows[0]).name, "影视鉴赏");
+    }
+
+    #[test]
+    fn plain_strips_tags_and_collapses_space() {
+        // 换行标签要留下分隔，否则多段上课时间粘成一串。
+        assert_eq!(plain("<br>1,3,5,7,9周  \n 星期二 14-16"), "1,3,5,7,9周 星期二 14-16");
+        assert_eq!(plain("8周 星期三 14-16<br>9周 星期三 14-16"), "8周 星期三 14-16；9周 星期三 14-16");
+        // 学校会把同一段重复写好几遍，只留一遍。
+        assert_eq!(plain("番禺8栋-228；番禺8栋-228；番禺8栋-228"), "番禺8栋-228");
+        assert_eq!(plain("&nbsp;番禺A2-502"), "番禺A2-502");
+    }
+
+    #[test]
+    fn clean_ids_drops_junk() {
+        let out = clean_ids(&[" 1234567 ".into(), "".into(), "../x".into(), "a b".into()]);
+        assert_eq!(out, vec!["1234567".to_string()]);
     }
 }

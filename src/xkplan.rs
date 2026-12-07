@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::xk::{self, Query};
+use crate::xk;
 
 const FILE: &str = "xk-plan.json";
 const MIN_INTERVAL: u64 = 3;
@@ -398,10 +398,14 @@ pub async fn tick(submit_wanted: bool) -> Result<Vec<Attempt>, String> {
         return Err("还没有勾选目标课程".into());
     }
     reachable()?;
-    let list = xk::list(&p.batch, Query::default(), true).await?;
+    let list = xk::list(&p.batch, true).await?;
     let sheet = list.data;
     if !sheet.ready {
-        return Err("选课客户端没打开（学校可能还没到开放时间，或者这一批已经关了）".into());
+        return Err(if sheet.note.is_empty() {
+            "这一轮选课还没开放，或者已经结束了".to_string()
+        } else {
+            sheet.note
+        });
     }
     if !sheet.batch.is_empty() {
         p.batch = sheet.batch.clone();
