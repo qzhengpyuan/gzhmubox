@@ -3024,7 +3024,9 @@ function xkpHTML() {
     + '<div class="hint">关着只查一轮就停；打开后会一直重试，注意学校那边可能有访问频率限制。</div>'
     + '<label class="xkp-switch"><input type="checkbox" id="xkp-auto"' + (p.auto_submit ? " checked" : "") + ">"
     + '<span>看到目标课就自动提交</span></label>'
-    + '<div class="hint">关着只提示「已放出」；打开后由程序替你点选课，提交结果以学校页面为准。</div>'
+    + '<div class="hint">关着只提示「已放出」；打开后由程序替你点选课，提交结果以学校页面为准。选课提交不需要验证码，验证码只在登录时用；会话半夜过期会停下来等你重登。</div>'
+    + '<label class="xkp-switch"><input type="checkbox" id="xkp-auto-start"' + (p.auto_start ? " checked" : "") + ">"
+    + '<span>应用重启后接着跑</span></label>'
     + '<div class="xkptools"><button class="mini" id="btn-xkp-save">保存计划</button>'
     + '<span class="hint" id="xkp-at">' + esc(p.last_at ? "上次 " + p.last_at : "") + "</span></div>"
     + (p.last_msg ? '<div class="xkplast">' + esc(p.last_msg) + "</div>" : "")
@@ -3242,6 +3244,8 @@ function xkpRead() {
   if (pol) p.poll = pol.checked;
   const aut = $("xkp-auto");
   if (aut) p.auto_submit = aut.checked;
+  const as = $("xkp-auto-start");
+  if (as) p.auto_start = as.checked;
 }
 
 async function xkpLoad() {

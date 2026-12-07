@@ -59,6 +59,9 @@ pub struct Plan {
     /// 上一轮选课页的 batchId 是否可以用（false = 重新打开客户端让服务端自己挑）。
     #[serde(default)]
     pub batch: String,
+    /// 应用重启后自动接着跑：打开这一项就不用守着重启后再点一次「开始抢课」。
+    #[serde(default)]
+    pub auto_start: bool,
     pub running: bool,
     pub done: bool,
     pub last_msg: String,
@@ -563,6 +566,7 @@ pub async fn run(notify: impl Fn(String) + Clone) {
     use std::sync::atomic::Ordering;
     STOP.store(false, Ordering::Relaxed);
     let mut fails = 0u32;
+    let mut beat = std::time::Instant::now();
     loop {
         if STOP.load(Ordering::Relaxed) {
             notify("已停止".into());
@@ -607,6 +611,14 @@ pub async fn run(notify: impl Fn(String) + Clone) {
             }
             Some(_) => {}
         }
+        if beat.elapsed() >= std::time::Duration::from_secs(900) {
+            beat = std::time::Instant::now();
+            // 用 TGC 隔一会儿续一次：CAS 票只要没过期，续期不需要验证码。
+            match crate::sso::establish_service(crate::edu::SERVICE).await {
+                Ok(()) => {}
+                Err(e) => notify(format!("会话续期没成功：{e}（不影响已登录的这轮，继续）")),
+            }
+        }
         if let Err(e) = reachable() {
             notify(format!("{e}（继续重试）"));
             if !p.poll {
@@ -641,6 +653,16 @@ pub async fn run(notify: impl Fn(String) + Clone) {
             Err(e) => {
                 fails += 1;
                 notify(format!("本轮没成：{e}"));
+                // 登录态没了就别硬刷：多打只会触发学校的频繁登录检测，只能本人重登（要验证码）。
+                if e.contains("会话已失效") || e.contains("还没登录") || e.contains("重新登录") {
+                    let mut q = load();
+                    q.running = false;
+                    q.last_at = stamp();
+                    q.last_msg = format!("教务会话过期，需要你本人重新登录一次（验证码只有你能填）：{e}");
+                    let _ = save(&q);
+                    notify(q.last_msg.clone());
+                    break;
+                }
                 // 连续失败就放慢性下，避免学校侧限流时越打越密。
                 if fails >= 3 {
                     let mut p = load();

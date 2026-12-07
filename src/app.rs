@@ -2181,6 +2181,25 @@ pub fn run() {
                 }
             }
             spawn_window_guard(app.handle().clone());
+            // 抢课计划勾了「重启后接着跑」就自己接上：不然关一次窗口，明早的自动提交就没了。
+            {
+                let p = gzhmubox::xkplan::load();
+                if p.auto_start && !p.done && !p.running && !gzhmubox::xkplan::is_running() {
+                    let mut q = p.clone();
+                    q.running = true;
+                    if gzhmubox::xkplan::save(&q).is_ok() {
+                        tauri::async_runtime::spawn(async move {
+                            gzhmubox::xkplan::run(move |msg| {
+                                let mut r = gzhmubox::xkplan::load();
+                                r.last_msg = msg;
+                                r.last_at = chrono::Local::now().format("%m-%d %H:%M:%S").to_string();
+                                let _ = gzhmubox::xkplan::save(&r);
+                            })
+                            .await;
+                        });
+                    }
+                }
+            }
             // 开发自检：GZHMUBOX_SELFCHECK 里放一段 JS，窗口加载完执行后打印结果并退出。
             if let Ok(js) = std::env::var("GZHMUBOX_SELFCHECK") {
                 let handle = app.handle().clone();
