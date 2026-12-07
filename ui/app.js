@@ -2860,6 +2860,7 @@ const XK = {
   batch: "",
   data: null,
   busy: false,
+  busyNote: "",
   err: "",
   q: { kw: "", teacher: "", week: "", kind: "", no_full: false, no_conflict: false, no_limit: false, page: 1, size: 10 },
 };
@@ -3033,9 +3034,27 @@ function xkpHTML() {
     + "</details>";
 }
 
+// 学校对时段外的提交只回 success:false 不给原因，能不能选要在这儿说清楚。
+function appState(d) {
+  if (!d) return "";
+  if (d.can_submit) {
+    return '<div class="xkstate ok">现在可以选课<span class="hint">' + esc(d.window || "") + "</span></div>";
+  }
+  if (!d.submit_hint) return "";
+  return '<div class="xkstate warn">' + esc(d.submit_hint) + "</div>";
+}
+
+function xkLoadBar() {
+  return '<div class="xkload"><span class="xkdot"></span>' + esc(XK.busyNote || "正在读取列表…")
+    + '<span class="hint">学校的选课接口一般要两三秒</span></div>';
+}
+
 function xkPickedHTML(d) {
   const mine = d.picked || [];
-  if (!mine.length) return "";
+  if (!mine.length) {
+    return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>已选上的课 · 0 门</span></div>'
+      + '<div class="hint">学校这次没返回已选记录（选课结果页此刻是空表），以教务系统里的「选课结果」为准</div></div>';
+  }
   return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>已选上的课 · ' + mine.length + " 门</span></div>"
     + '<div class="xklist">' + mine.map(xkRow).join("") + "</div></div>";
 }
@@ -3046,7 +3065,8 @@ function xkPagerHTML(d) {
   const pages = Math.max(1, Math.ceil(total / size));
   const page = Math.min(d.page || 1, pages);
   const btn = function (p, text, off) {
-    return '<button class="mini' + (off ? "" : "") + ' js-xk-page" data-page="' + p + '"' + (off ? " disabled" : "") + ">" + text + "</button>";
+    const dead = off || XK.busy;
+    return '<button class="mini js-xk-page" data-page="' + p + '"' + (dead ? " disabled" : "") + ">" + text + "</button>";
   };
   return '<div class="xkpager">'
     + btn(page - 1, "上一页", page <= 1)
@@ -3094,24 +3114,28 @@ function xkListHTML() {
   const items = d.items || [];
   const chosen = d.chosen || [];
   const cached = d.__cached ? ' <span class="hint">· 本地快照 ' + esc(d.__at || "") + "</span>" : "";
-  return xkPickedHTML(d)
-    + '<div class="card xklistcard"><div class="cardline sp xkhead"><span>可选课程 ' + (d.total || 0)
+  return '<div class="card xklistcard"><div class="cardline sp xkhead"><span>可选课程 ' + (d.total || 0)
     + " 门 · 已选 " + chosen.length + " 门" + cached + "</span>"
-    + '<button class="mini" id="btn-xk-refresh">刷新列表</button></div>'
+    + '<button class="mini" id="btn-xk-refresh"' + (XK.busy ? " disabled" : "") + ">"
+    + (XK.busy ? "读取中…" : "刷新列表") + "</button></div>"
+    + appState(d)
     + panel()
+    + (XK.busy ? xkLoadBar() : "")
     + (d.total ? xkPagerHTML(d) : "")
     + (xkNote(d) ? '<div class="hint xknote">' + esc(xkNote(d)) + "</div>" : "")
     + (items.length
       ? '<div class="xklist">' + items.map(xkRow).join("") + "</div>" + xkPagerHTML(d)
       : '<div class="hint">' + (XK.err || d.note || "没有匹配的课，换个条件再试") + "</div>")
-    + "</div>";
+    + "</div>"
+    + xkPickedHTML(d);
 }
 
 function xkDraw() {
   const box = EDU.xk;
   if (!box) return;
   xkpRead();
-  box.innerHTML = xkListHTML() + '<div id="xk-plan-box">' + xkpHTML() + '</div>'
+  box.innerHTML = '<div id="xk-plan-box">' + xkpHTML() + "</div>"
+    + xkListHTML()
     + '<div class="xkmsg" id="xk-msg"></div>';
   xkBind();
 }
@@ -3370,7 +3394,11 @@ async function xkLoad(batch, force) {
   if (!box) return;
   if (!XK.data) { XK.err = "读取选课列表…"; xkDraw(); }
   const args = { batch: batch || XK.batch || "", query: Object.assign({}, XK.q), force: !!force };
+  XK.busy = true;
+  XK.busyNote = XK.data ? "正在读取第 " + (XK.q.page || 1) + " 页…" : "正在读取选课列表…";
+  xkDraw();
   const r = await invoke("cmd_xk_list", args).catch(function (e) { return { ok: false, error: String(e) }; });
+  XK.busy = false;
   if (!r || !r.ok) {
     const msg = (r && r.error) || "读取失败";
     if (eduVpnExpired(msg)) eduMarkVpnExpired(msg);
@@ -3436,7 +3464,10 @@ async function xkSubmit(id, pick) {
   // 提交后重读一次列表：成功与否以页面上的「已选」为准，不看回话措辞。
   await xkLoad(XK.batch, true);
   const m = msg();
-  if (m) m.textContent = r && r.ok ? out : "提交没通过：" + out;
+  if (m) {
+    m.textContent = r && r.ok ? out : "没选上：" + out;
+    m.className = "xkmsg" + (r && r.ok ? "" : " bad");
+  }
   EDU.loaded.kb = false;
 }
 

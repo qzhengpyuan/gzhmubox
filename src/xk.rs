@@ -109,6 +109,12 @@ pub struct SelectCourse {
     /// 没读到课程时的一句话（没开放 / 会话掉了 / 页面改版）。
     #[serde(default)]
     pub note: String,
+    /// 现在这一刻能不能提交（日期区间 + 每天的开放时段都要满足）。
+    #[serde(default)]
+    pub can_submit: bool,
+    /// 不能提交时的一句话；能提交就是空串。
+    #[serde(default)]
+    pub submit_hint: String,
 }
 
 /// 选课列表的查询条件，与服务端参数一一对应。
@@ -358,6 +364,9 @@ async fn live(batch: &str, q: &SheetQuery) -> Result<SelectCourse, String> {
     }
     sheet.chosen = chosen;
     sheet.ready = !sheet.items.is_empty();
+    let (can, hint) = open_state(&sheet.window, chrono::Local::now().naive_local());
+    sheet.can_submit = can;
+    sheet.submit_hint = hint;
     Ok(sheet)
 }
 
@@ -372,11 +381,19 @@ pub async fn submit(batch: &str, ids: &[String], pick: bool) -> Result<String, S
     }
     // 提交前重读一次列表：一是确认这一轮还开着，二是拿到选课要的 kcid / cfbs。
     let sheet = live(batch, &SheetQuery { size: 0, ..Default::default() }).await?;
-    if !sheet.ready {
+    if !sheet.ready && sheet.items.is_empty() {
         return Err(if sheet.note.is_empty() {
             "这一轮选课已经关闭或列表读不出来，先刷新列表再提交".to_string()
         } else {
             sheet.note
+        });
+    }
+    // 学校对开放时段外的提交只回 success:false、不给原因，先自己拦一道。
+    if pick && !sheet.can_submit {
+        return Err(if sheet.submit_hint.is_empty() {
+            "现在不在学校的选课开放时段内".to_string()
+        } else {
+            sheet.submit_hint.clone()
         });
     }
     let mut out = Vec::new();
@@ -498,6 +515,68 @@ fn choose<'a>(rs: &'a [Round], batch: &str) -> Option<&'a Round> {
         return rs.first();
     }
     rs.iter().find(|r| r.id.eq_ignore_ascii_case(want) || r.name.contains(want))
+}
+
+/// 这一轮什么时候能操作：`2026-12-07 13:00~2026-12-08 21:00　每天:(09:00-21:00)`。
+/// 学校对时段外的提交只回 `success:false` 且不给原因，所以本地先判一次。
+pub struct Window {
+    pub from: Option<chrono::NaiveDateTime>,
+    pub to: Option<chrono::NaiveDateTime>,
+    /// 每天的开放时段（09:00-21:00）；没有这一项就是全程开放。
+    pub daily: Option<(chrono::NaiveTime, chrono::NaiveTime)>,
+}
+
+pub fn window_of(text: &str) -> Window {
+    let mut w = Window { from: None, to: None, daily: None };
+    if let Ok(re) = regex::Regex::new(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}") {
+        let stamps: Vec<chrono::NaiveDateTime> = re
+            .find_iter(text)
+            .filter_map(|m| chrono::NaiveDateTime::parse_from_str(m.as_str(), "%Y-%m-%d %H:%M").ok())
+            .collect();
+        w.from = stamps.first().copied();
+        w.to = stamps.get(1).copied();
+    }
+    // 「每天:(09:00-21:00)」里括号可能是全角也可能是半角。
+    if let Some(i) = text.find("每天") {
+        let rest = &text[i..];
+        let digits: Vec<&str> = rest
+            .split(|c: char| !(c.is_ascii_digit() || c == ':'))
+            .filter(|s| s.len() == 5 && s.as_bytes()[2] == b':')
+            .collect();
+        if digits.len() >= 2 {
+            let a = chrono::NaiveTime::parse_from_str(digits[0], "%H:%M").ok();
+            let b = chrono::NaiveTime::parse_from_str(digits[1], "%H:%M").ok();
+            if let (Some(a), Some(b)) = (a, b) {
+                w.daily = Some((a, b));
+            }
+        }
+    }
+    w
+}
+
+/// 现在能不能提交；不能就给一句说人话的原因。
+fn open_state(text: &str, now: chrono::NaiveDateTime) -> (bool, String) {
+    let w = window_of(text);
+    if let Some(from) = w.from {
+        if now < from {
+            return (false, format!("这一轮还没开始，{} 开放", from.format("%m-%d %H:%M")));
+        }
+    }
+    if let Some(to) = w.to {
+        if now > to {
+            return (false, format!("这一轮已经结束（{} 截止）", to.format("%m-%d %H:%M")));
+        }
+    }
+    if let Some((a, b)) = w.daily {
+        let t = now.time();
+        if t < a || t >= b {
+            return (
+                false,
+                format!("今天 {}–{} 的选课时间已过，明天 {} 再来", a.format("%H:%M"), b.format("%H:%M"), a.format("%H:%M")),
+            );
+        }
+    }
+    (true, String::new())
 }
 
 fn rounds_of(html: &str) -> Vec<Round> {
@@ -905,6 +984,37 @@ mod tests {
         assert!(s.contains("sfct=false"));
         // 课程名要编两遍：页面是 encodeURI(encodeURI(...))，少一层服务端过滤不出来。
         assert!(s.contains("kcxx=%25E5%258C%25BB%25E5%25AD%25A6"), "{s}");
+    }
+
+    #[test]
+    fn window_parses_daily_hours() {
+        let t = "2026-12-07 13:00~2026-12-08 21:00　每天:(09:00-21:00)";
+        let w = window_of(t);
+        assert_eq!(w.from.unwrap().format("%m-%d %H:%M").to_string(), "12-07 13:00");
+        assert_eq!(w.to.unwrap().format("%m-%d %H:%M").to_string(), "12-08 21:00");
+        let (a, b) = w.daily.unwrap();
+        assert_eq!(a.format("%H:%M").to_string(), "09:00");
+        assert_eq!(b.format("%H:%M").to_string(), "21:00");
+    }
+
+    #[test]
+    fn open_state_names_the_reason() {
+        let t = "2026-12-07 13:00~2026-12-08 21:00　每天:(09:00-21:00)";
+        let at = |s: &str| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap();
+        let (ok, _) = open_state(t, at("2026-12-07 14:00"));
+        assert!(ok, "下午两点应该能选");
+        let (ok, hint) = open_state(t, at("2026-12-07 23:35"));
+        assert!(!ok);
+        assert!(hint.contains("09:00") && hint.contains("21:00"), "{hint}");
+        let (ok, hint) = open_state(t, at("2026-12-06 14:00"));
+        assert!(!ok);
+        assert!(hint.contains("还没开始"), "{hint}");
+        let (ok, hint) = open_state(t, at("2026-12-09 10:00"));
+        assert!(!ok);
+        assert!(hint.contains("已经结束"), "{hint}");
+        // 没有「每天」这一项就是全程开放。
+        let (ok, _) = open_state("2026-12-07 13:00~2026-12-08 21:00", at("2026-12-07 23:35"));
+        assert!(ok);
     }
 
     #[test]

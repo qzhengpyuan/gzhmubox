@@ -86,14 +86,14 @@ struct Hop {
 }
 
 async fn go(method: reqwest::Method, url: &str, form: Option<Vec<(&str, String)>>) -> Result<Hop, String> {
-    go_inner(method, url, form, true).await
+    go_inner(method, url, form, true, &[]).await
 }
 
 /// 直连、不经过 WebVPN 路由。CAS 登录/取票必须用它：begin_for 的第一跳是
 /// sso.gzhmu.edu.cn，若被 route 改写成 WebVPN 地址，而 WebVPN 还没登录，就会拿到 483，
 /// 表现为手机端验证码都取不到。
 async fn go_direct(method: reqwest::Method, url: &str, form: Option<Vec<(&str, String)>>) -> Result<Hop, String> {
-    go_inner(method, url, form, false).await
+    go_inner(method, url, form, false, &[]).await
 }
 
 async fn go_inner(
@@ -101,6 +101,7 @@ async fn go_inner(
     url: &str,
     form: Option<Vec<(&str, String)>>,
     route_it: bool,
+    extra: &[(&str, String)],
 ) -> Result<Hop, String> {
     // 校外时把教务地址换成 WebVPN 加密地址；Location 也跟着换，否则 302 一出代理就断了。
     // CAS 自身走 go_direct，不能被换。
@@ -110,6 +111,9 @@ async fn go_inner(
     let jar = jar_header();
     if !jar.is_empty() {
         req = req.header(reqwest::header::COOKIE, jar);
+    }
+    for (k, v) in extra {
+        req = req.header(*k, v.as_str());
     }
     if let Some(f) = form {
         let body = f
@@ -623,6 +627,22 @@ pub async fn ticket_for(service_url: &str) -> Result<String, String> {
 /// 用当前 cookie 罐发一个表单 POST（教务的查询接口都是这种）。返回 `(状态码, 正文)`。
 pub async fn post_form_with_jar(url: &str, form: Vec<(&str, String)>) -> Result<(u16, String), String> {
     let hop = go(reqwest::Method::POST, url, Some(form)).await?;
+    Ok((hop.status, hop.body))
+}
+
+/// 带自定义请求头的 GET（WebVPN 对纯 GET 的 HTML 会换成壳页，XHR 头才透传）。
+pub async fn get_with_headers(url: &str, headers: Vec<(&'static str, String)>) -> Result<(u16, String), String> {
+    let hop = go_inner(reqwest::Method::GET, url, None, true, &headers).await?;
+    Ok((hop.status, hop.body))
+}
+
+/// 带自定义请求头的 POST：学校个别接口要看 Referer / X-Requested-With。
+pub async fn post_form_with_headers(
+    url: &str,
+    form: Vec<(&str, String)>,
+    headers: Vec<(&'static str, String)>,
+) -> Result<(u16, String), String> {
+    let hop = go_inner(reqwest::Method::POST, url, Some(form), true, &headers).await?;
     Ok((hop.status, hop.body))
 }
 
