@@ -1789,7 +1789,12 @@ pub fn parse_grades(html: &str) -> Vec<Grade> {
 
 /// 页面被甩回统一身份认证（教务用脚本跳转，不是 302）。
 pub(super) fn kicked(html: &str) -> bool {
-    html.contains("cas/logout") || html.contains("cas/login")
+    // 校外 WebVPN 把过期的会话换成了 CAS 登录页，页面里不一定还有 cas/login，
+    // 只有标题写着「统一身份认证-用户登录」——这也要当成会话已经没了。
+    html.contains("cas/logout")
+        || html.contains("cas/login")
+        || html.contains("统一身份认证-用户登录")
+        || html.contains("<title>统一身份认证")
 }
 
 /// 下拉里默认选中的那一项（`<option selected value="2026-2027-1">`）。
@@ -2462,6 +2467,8 @@ mod theory_tests {
         assert!(kicked("<script>top.location.href='https://sso.gzhmu.edu.cn/cas/logout?service=x'</script>"));
         assert!(kicked("<script>window.location.href='https://sso.gzhmu.edu.cn/cas/login?service=x'</script>"));
         assert!(!kicked("<table></table>"));
+        // WebVPN 版登录页（函数体为空、只有标题能认）
+        assert!(kicked("<title>统一身份认证-用户登录</title>"));
     }
 
     #[test]

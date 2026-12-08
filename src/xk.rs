@@ -19,6 +19,8 @@ const OPER: &str = "/xsxkkc/ggxxkxkOper";
 const DROP: &str = "/xsxkjg/xstkOper";
 /// 这一轮已经选上的课（表格里每行带一个退课按钮）。
 const PICKED: &str = "/xsxkjg/comeXkjglb";
+/// 选课页本身（提交时要拿它当 Referer，学校后端会校验）。
+const COME_IN: &str = "/xsxkkc/comeInGgxxkxk";
 /// 一次向学校要多少门。公选课一轮通常一两百门，这个数一次就能拿完。
 const PAGE: usize = 200;
 /// 分页硬上限：列表异常时不至于一直翻下去。
@@ -414,7 +416,8 @@ pub async fn submit(batch: &str, ids: &[String], pick: bool) -> Result<String, S
                 ("xkzy", String::new()),
                 ("trjf", String::new()),
             ];
-            let (st, body) = crate::sso::post_form_with_jar(&url, form).await?;
+            // 学校后端会校验 Referer：不带或带错页面，一律回 success:false 且 message 空。
+            let (st, body) = crate::sso::post_form_with_headers(&url, form, submit_headers(COME_IN)).await?;
             if st != 200 {
                 return Err(format!("提交返回 HTTP {st}"));
             }
@@ -422,7 +425,7 @@ pub async fn submit(batch: &str, ids: &[String], pick: bool) -> Result<String, S
         } else {
             let url = format!("{}{DROP}", crate::edu::BASE);
             let form = vec![("jx0404id", id.clone())];
-            let (st, body) = crate::sso::post_form_with_jar(&url, form).await?;
+            let (st, body) = crate::sso::post_form_with_headers(&url, form, submit_headers(PICKED)).await?;
             if st != 200 {
                 return Err(format!("提交返回 HTTP {st}"));
             }
@@ -463,6 +466,15 @@ fn write_cache(key: &str, sheet: &SelectCourse) {
 
 fn kicked(html: &str) -> bool {
     crate::edu::kicked(html)
+}
+
+/// 选课 / 退课的提交头：学校后端只认从对应页面发出来的请求。
+fn submit_headers(page: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("Referer", format!("{}{page}", crate::edu::BASE)),
+        ("Origin", "https://jwgl.gzhmu.edu.cn".to_string()),
+        ("X-Requested-With", "XMLHttpRequest".to_string()),
+    ]
 }
 
 /// 课程的筛选条件（学校的服务端过滤，字段名与页面一致）。
