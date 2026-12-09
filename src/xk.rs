@@ -439,6 +439,32 @@ pub async fn submit(batch: &str, ids: &[String], pick: bool) -> Result<String, S
     Ok(out.join("；"))
 }
 
+/// 退课：学校把「退选」挂在选课结果页上，和选课轮次开没开无关，
+/// 所以这里不读选课列表、不看开放时段，直接按已选记录的 id 退。
+pub async fn drop(ids: &[String]) -> Result<String, String> {
+    let ids = clean_ids(ids);
+    if ids.is_empty() {
+        return Err("没有要退的课程".into());
+    }
+    if offline() {
+        return Err("没连上教务：校内直连和学校 WebVPN 都不可用，退课需要实时连教务".into());
+    }
+    let url = format!("{}{DROP}", crate::edu::BASE);
+    let mut out = Vec::new();
+    for id in &ids {
+        let form = vec![("jx0404id", id.clone())];
+        let (st, body) = crate::sso::post_form_with_headers(&url, form, submit_headers(PICKED)).await?;
+        if st != 200 {
+            return Err(format!("退课返回 HTTP {st}"));
+        }
+        if kicked(&body) {
+            return Err("教务会话已失效，请重新登录".into());
+        }
+        out.push(verdict(&body, false));
+    }
+    Ok(out.join("；"))
+}
+
 fn cache_key(batch: &str) -> String {
     let b = batch.trim();
     if b.is_empty() {
@@ -838,7 +864,11 @@ pub fn verdict(body: &str, pick: bool) -> String {
         return if pick { "选课成功".to_string() } else { "退课成功".to_string() };
     }
     if v.is_some() && !ok && msg.is_empty() {
-        return "学校没通过，也没给原因（多半是这门课已经不在可选范围）".to_string();
+        return if pick {
+            "学校没通过，也没给原因（多半是这门课已经不在可选范围）".to_string()
+        } else {
+            "学校没通过退选，也没给原因（可能这一轮不允许退课）".to_string()
+        };
     }
     if msg.contains("人数已满") || msg.contains("已满") {
         return "课程已满，没抢到名额".to_string();

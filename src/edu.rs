@@ -2109,7 +2109,8 @@ pub fn parse_courses(html: &str) -> Vec<Course> {
                 unit: nonempty(&cells, 5),
                 teachers: nonempty(&cells, 6),
                 classes: nonempty(&cells, 7),
-                tzdid: attr_after(row, "loadShjhmx('").unwrap_or_default().to_string(),
+                // 校外 WebVPN 会把引号转成 &#39;，不先解码就永远抠不到 id。
+                tzdid: attr_after(&decode(row), "loadShjhmx('").unwrap_or_default().to_string(),
             });
         }
         rest = &tail[end + 5..];
@@ -2362,6 +2363,16 @@ mod tests {
         assert_eq!(sl.len(), 1);
         assert_eq!((sl[0].weekday, sl[0].period_from, sl[0].period_to), (1, 10, 11));
         assert_eq!(sl[0].place, "番禺A3-212");
+    }
+
+    #[test]
+    fn vpn_escaped_course_id() {
+        // 校外 WebVPN 把 onclick 里的引号转成了 &#39;，解析要先解码。
+        let list = r#"<table><tr><td>2</td><td>9970128</td><td>发酵工程</td><td>32</td><td>24</td><td>生物技术系(生科)</td><td>陈萍,程实</td><td>24生物技术[01-03]班</td><td></td><td><a onclick="javascript:var vpn_return;eval(vpn_rewrite_js((function () { loadShjhmx(&#39;202620271004805&#39;,&#39;202620271004805&#39;) }).toString().slice(14, -2), 2));return vpn_return;">查看</a></td></tr></table>"#;
+        let cs = parse_courses(list);
+        assert_eq!(cs.len(), 1);
+        assert_eq!(cs[0].name, "发酵工程");
+        assert_eq!(cs[0].tzdid, "202620271004805");
     }
 
     #[test]

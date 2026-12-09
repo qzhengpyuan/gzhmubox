@@ -1507,6 +1507,22 @@ async fn cmd_xk_submit(
     }
 }
 
+/// 退课。学校的退选在选课结果页上，不等选课轮次，所以单独一条命令。
+#[tauri::command]
+async fn cmd_xk_drop(app: tauri::AppHandle, ids: Vec<String>) -> Resp<String> {
+    if !gzhmubox::edu::session_ready() {
+        return err("还没登录教务");
+    }
+    match gzhmubox::xk::drop(&ids).await {
+        Ok(v) => {
+            let _ = &app;
+            gzhmubox::edu::drop_schedule_cache();
+            ok(v)
+        }
+        Err(e) => err(e),
+    }
+}
+
 /// 这一轮已选上的课（读「选课结果」表的旧接口：/xkgl/xsxkjgcx）。
 #[tauri::command]
 async fn cmd_xk_picked() -> Resp<Vec<Vec<String>>> {
@@ -2098,6 +2114,7 @@ pub fn run() {
             cmd_edu_personal,
             cmd_xk_list,
             cmd_xk_submit,
+            cmd_xk_drop,
             cmd_xk_picked,
             cmd_xk_import,
             cmd_xk_plan,

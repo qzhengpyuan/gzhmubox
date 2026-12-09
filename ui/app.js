@@ -3451,8 +3451,9 @@ function xkApply() {
 
 async function xkSubmit(id, pick) {
   if (!XK.data || XK.busy) return;
-  const row = (XK.data.items || []).find(function (r) { return r.id === id; });
-  const name = row ? row.name : id;
+  // 已选的课不一定还在可选列表里，两边都找一遍，确认框里才不会是串数字 id。
+  const row = (XK.data.items || []).concat(XK.data.picked || []).find(function (r) { return r.id === id; });
+  const name = (row && (row.name || row.code)) || id;
   const text = pick
     ? "选上「" + name + "」？提交后以学校那边为准。"
     : "退掉「" + name + "」？提交后以学校那边为准。";
@@ -3461,7 +3462,10 @@ async function xkSubmit(id, pick) {
   xkDraw();
   const msg = function () { return $("xk-msg"); };
   if (msg()) msg().textContent = pick ? "提交选课…" : "提交退课…";
-  const r = await invoke("cmd_xk_submit", { batch: XK.batch, ids: [id], pick: pick })
+  // 退选走单独的命令：学校那边退课挂在选课结果页上，不等选课轮次开不开。
+  const r = (pick
+    ? await invoke("cmd_xk_submit", { batch: XK.batch, ids: [id], pick: true })
+    : await invoke("cmd_xk_drop", { ids: [id] }))
     .catch(function (e) { return { ok: false, error: String(e) }; });
   XK.busy = false;
   const out = r && r.ok ? String(r.data || "") : ((r && r.error) || "提交失败");
@@ -3469,7 +3473,7 @@ async function xkSubmit(id, pick) {
   await xkLoad(XK.batch, true);
   const m = msg();
   if (m) {
-    m.textContent = r && r.ok ? out : "没选上：" + out;
+    m.textContent = r && r.ok ? out : (pick ? "没选上：" : "没退成：") + out;
     m.className = "xkmsg" + (r && r.ok ? "" : " bad");
   }
   EDU.loaded.kb = false;
