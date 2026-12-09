@@ -221,9 +221,18 @@ pub async fn list(batch: &str, q: SheetQuery, force: bool) -> Result<Cached<Sele
 }
 
 /// 已经选上的课。以这张表为准：列表里的 xkzt 不一定标全，退课也得靠这里的 id。
-pub async fn picked() -> Result<Vec<PickRow>, String> {
+///
+/// 校外 WebVPN 下的这一页要求 Referer 就是本轮的选课首页：不带 Referer 会回
+/// 一个 1KB 的壳页（0 行），看上去像「一门课都没选」。
+pub async fn picked(batch: &str) -> Result<Vec<PickRow>, String> {
     let url = format!("{}{PICKED}", crate::edu::BASE);
-    let (st, body) = crate::sso::fetch_page(&url).await?;
+    let b = batch.trim();
+    let (st, body) = if b.is_empty() {
+        crate::sso::fetch_page(&url).await?
+    } else {
+        let referer = format!("{}{INDEX}?jx0502zbid={}", crate::edu::BASE, crate::sso::urlencode(b));
+        crate::sso::get_with_headers(&url, vec![("Referer", referer)]).await?
+    };
     if st != 200 {
         return Err(format!("已选课程页返回 HTTP {st}"));
     }
@@ -350,9 +359,16 @@ async fn live(batch: &str, q: &SheetQuery) -> Result<SelectCourse, String> {
         };
     }
     // 已选以「选课结果」表为准：列表里的 xkzt 不一定标全，退课也只认那边的 id。
-    if let Ok(mine) = picked().await {
-        sheet.picked = mine;
+    // 本轮的第一次进入只把落地页给出来，这时读已选会回空表；再进一次页面就好了。
+    let mut mine = picked(&r.id).await.unwrap_or_default();
+    if mine.is_empty() {
+        let again = format!("{}{INDEX}?jx0502zbid={}", crate::edu::BASE, crate::sso::urlencode(&r.id));
+        let _ = crate::sso::fetch_page(&again).await;
+        if let Ok(v) = picked(&r.id).await {
+            mine = v;
+        }
     }
+    sheet.picked = mine;
     let mut chosen: Vec<String> = sheet.picked.iter().map(|r| r.id.clone()).collect();
     for it in &sheet.items {
         if it.chosen && !chosen.contains(&it.id) {

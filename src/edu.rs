@@ -658,7 +658,8 @@ async fn progress_live(term: &str) -> Result<Progress, String> {
     }
     // 没指定学期：先按今天算出来的当期学期，再往后依次退（学校默认值常是还没开课的学期，
     // 而且连续快速查会触发服务端返回空，所以每次之间让一下）。
-    let guess = current_term();
+    // 学校页面的学期下拉本来就有默认选中项，先用它；按日期猜只作兜底。
+    let guess = parse_selected_term(&body).unwrap_or_else(current_term);
     let mut order: Vec<String> = vec![guess];
     order.extend(terms.iter().cloned());
     order.dedup();
@@ -1429,9 +1430,10 @@ pub async fn schedule(term: &str) -> Result<Schedule, String> {
             return Ok(c);
         }
     }
-    let live = match tokio::time::timeout(std::time::Duration::from_secs(15), schedule_live(term)).await {
+    // 理论课表被 401 挡掉时要逐门查教学进度，十一二秒是常态，别用 15 秒卡死。
+    let live = match tokio::time::timeout(std::time::Duration::from_secs(30), schedule_live(term)).await {
         Ok(r) => r,
-        Err(_) => Err("课表请求超时（校外要先把 WebVPN 登上）".to_string()),
+        Err(_) => Err("课表请求超时（教学进度接口慢，或校外 WebVPN 断了）".to_string()),
     };
     match live {
         Ok(mut s) if !s.slots.is_empty() => {
