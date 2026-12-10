@@ -1722,6 +1722,12 @@ fn head_rows(html: &str) -> Vec<Vec<String>> {
 }
 
 pub(super) fn split_cells(row: &str) -> Vec<String> {
+    split_cells_html(row).into_iter().map(|s| cell_text(&s)).collect()
+}
+
+/// 原样取出每格的内部标记（不剥标签）：选课结果里的上课时间、地点靠 `<br>` 分段，
+/// 先剥成纯文本再分段会把「14-15」和「2双周」粘成一串。
+pub(super) fn split_cells_html(row: &str) -> Vec<String> {
     let mut cells = Vec::new();
     let mut rest = row;
     loop {
@@ -1747,7 +1753,7 @@ pub(super) fn split_cells(row: &str) -> Vec<String> {
             Some(c) => (&after[..c], &after[c + 5..]),
             None => (after, ""),
         };
-        cells.push(cell_text(raw));
+        cells.push(raw.to_string());
         if next.is_empty() {
             break;
         }

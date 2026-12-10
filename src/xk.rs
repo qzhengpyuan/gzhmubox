@@ -255,7 +255,7 @@ fn picked_of(html: &str) -> Vec<PickRow> {
         let Some(id) = batch_of_any(block, "xstkOper(") else {
             continue;
         };
-        let cells = crate::edu::split_cells(block);
+        let cells = crate::edu::split_cells_html(block);
         if cells.len() < 9 {
             continue;
         }
@@ -1024,6 +1024,17 @@ mod tests {
         // 学校会把同一段重复写好几遍，只留一遍。
         assert_eq!(plain("番禺8栋-228；番禺8栋-228；番禺8栋-228"), "番禺8栋-228");
         assert_eq!(plain("&nbsp;番禺A2-502"), "番禺A2-502");
+    }
+
+    #[test]
+    fn picked_time_keeps_segments_apart() {
+        // 选课结果页的上课时间/地点用 <br> 分段：先剥成纯文本再拼，会把
+        // 「14-15」和「2双周」粘成「14-152双周」；重复段（地点尤其明显）只留一遍。
+        let html = r#"<table><tr><td>012301</td><td>看见内在力量</td><td>面授</td><td>1.0</td><td>通识</td><td>张三</td><td>1单周 星期二 14-15<br>2双周 星期二 14-15<br>3-6周 星期二 14-16</td><td>番禺A3-201<br>番禺A3-201</td><td>番禺校区</td><td>公选</td><td>已选</td><td><a onclick="xstkOper(&#39;ABC&#39;)">退选</a></td></tr></table>"#;
+        let rows = picked_of(html);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].time, "1单周 星期二 14-15；2双周 星期二 14-15；3-6周 星期二 14-16");
+        assert_eq!(rows[0].place, "番禺A3-201");
     }
 
     #[test]
