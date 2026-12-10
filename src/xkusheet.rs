@@ -516,7 +516,7 @@ mod tests {
         {
             let mut z = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
             let opt = zip::write::SimpleFileOptions::default();
-            let mut put = |name: &str, body: &str, z: &mut zip::ZipWriter<std::io::Cursor<&mut Vec<u8>>>| {
+            let put = |name: &str, body: &str, z: &mut zip::ZipWriter<std::io::Cursor<&mut Vec<u8>>>| {
                 z.start_file::<_, ()>(name, opt).unwrap();
                 z.write_all(body.as_bytes()).unwrap();
             };

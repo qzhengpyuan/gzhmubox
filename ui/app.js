@@ -2930,7 +2930,7 @@ function xkpStatus() {
   const p = XKP.plan;
   if (!p) return "读取中…";
   if (p.running) return "运行中";
-  if (p.done) return "已完成";
+  if (p.done) return "上一轮已完成";
   if (!(p.windows || []).length) return "还没设时段";
   const now = new Date();
   const list = (p.windows || []).map(xkpSpan).filter(Boolean).sort(function (a, b) { return a.from - b.from; });
@@ -3032,6 +3032,9 @@ function xkpHTML() {
     + (p.last_msg ? '<div class="xkplast">' + esc(p.last_msg) + "</div>" : "")
     + (log ? '<div class="xklog">' + log + "</div>" : "")
     + note
+    + (p.done && !running
+      ? '<div class="hint">上一轮已经抢完。新学期换了课表就先重新导入一次，挑好目标再点「开始抢课」，会按新的一轮从头跑。</div>'
+      : "")
     + xkpCoursesHTML()
     + "</details>";
 }

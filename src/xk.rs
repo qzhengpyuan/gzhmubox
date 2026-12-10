@@ -21,7 +21,8 @@ const DROP: &str = "/xsxkjg/xstkOper";
 const PICKED: &str = "/xsxkjg/comeXkjglb";
 /// 选课页本身（提交时要拿它当 Referer，学校后端会校验）。
 const COME_IN: &str = "/xsxkkc/comeInGgxxkxk";
-/// 一次向学校要多少门。公选课一轮通常一两百门，这个数一次就能拿完。
+/// 单页默认条数（测试里按这个走分页请求）。
+#[cfg(test)]
 const PAGE: usize = 200;
 /// 分页硬上限：列表异常时不至于一直翻下去。
 const MAX: usize = 2000;
@@ -323,7 +324,6 @@ async fn live(batch: &str, q: &SheetQuery) -> Result<SelectCourse, String> {
     let url = format!("{}{LIST}?{}", crate::edu::BASE, filter_query(q));
     let step = q.per_page();
     let mut start = q.start();
-    let mut got = 0usize;
     loop {
         let (st, text) = crate::sso::post_form_with_jar(&url, dt_body(start, step)).await?;
         if st != 200 {
@@ -341,7 +341,7 @@ async fn live(batch: &str, q: &SheetQuery) -> Result<SelectCourse, String> {
             sheet.items.push(row_of(o));
         }
         sheet.total = count(&v, "iTotalRecords");
-        got = rows.len();
+        let got = rows.len();
         // 只取一页时到此为止；要全量才继续翻，最多到 MAX。
         if q.size != 0 || got < step || sheet.items.len() >= MAX {
             break;
@@ -751,7 +751,7 @@ fn plain(s: &str) -> String {
             _ => {}
         }
     }
-    let mut t = out.replace("&nbsp;", " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = out.replace("&nbsp;", " ").split_whitespace().collect::<Vec<_>>().join(" ");
     // 学校把同一段重复写好几遍（地点尤其明显），分段去重后再拼回去。
     let mut seen: Vec<&str> = Vec::new();
     for part in t.split('；').map(|x| x.trim()).filter(|x| !x.is_empty()) {

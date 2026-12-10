@@ -1572,6 +1572,7 @@ async fn cmd_xk_plan() -> Resp<gzhmubox::xkplan::Plan> {
 #[tauri::command]
 async fn cmd_xk_plan_save(mut plan: gzhmubox::xkplan::Plan) -> Resp<gzhmubox::xkplan::Plan> {
     plan.imported_at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+    let plan = gzhmubox::xkplan::resume_edit(plan);
     match gzhmubox::xkplan::save(&plan).map(|_| gzhmubox::xkplan::load()) {
         Ok(v) => ok(v),
         Err(e) => err(e),
@@ -2266,8 +2267,3 @@ fn data_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
     }
 }
 
-fn dirs_home() -> std::path::PathBuf {
-    std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-}

@@ -28,7 +28,8 @@
 - **课表**：周网格，可切周次、只看本周、查看课程清单、导出 `.ics`；断网或学校维护时读本地缓存。
 - **成绩**：按成绩行在本地重算门数、学分、平均分、平均学分绩点，另有分学期汇总和挂科/缺考列表。
 - **考试**：按学期列考试时间、课程、考场、座位、场次。
-- **选课**：查看选课结果与可选课程。
+- **选课**：按课程名、教师、星期、通选类别筛选，可屏蔽已满、冲突、限选，每页 10/20/50 条；点一次选一门或退一门，提交后重读列表核对，已选课程单独一块显示，带「已选」标记与实际退课按钮。
+- **抢课计划**：导入学校发的课程表 xlsx，勾上要抢的课，从选课通知正文里取开放时段；到点查列表、按课程编号认课，可选自动提交，也可只提示「已放出」。会话过期会停下来等本人重登。
 - **学籍**：学院、专业、班级、入学时间、层次、学制等本人学籍信息。
 
 校内直连教务；校外自动走学校 WebVPN。登录验证码需要手动填写，手机端同样手填。
@@ -64,10 +65,10 @@
 
 发布页提供以下安装包：
 
-- **Fedora / RHEL**：`sudo dnf install ./gzhmubox-0.1.0-1.x86_64.rpm`
-- **Debian / Ubuntu**：`sudo apt install ./gzhmubox_0.1.0_amd64.deb`
+- **Fedora / RHEL**：`sudo dnf install ./gzhmubox-0.2.0-1.x86_64.rpm`
+- **Debian / Ubuntu**：`sudo apt install ./gzhmubox_0.2.0_amd64.deb`
 - **通用 Linux**：下载 `.AppImage`，`chmod +x` 后直接运行；系统没有 FUSE 时加 `--appimage-extract-and-run`。
-- **Windows**：运行 `gzhmubox_0.1.0_x64-setup.exe` 安装，或直接运行免安装的 `gzhmubox.exe`。需要系统自带 WebView2（Windows 10/11 一般已有）。
+- **Windows**：运行 `gzhmubox_0.2.0_x64-setup.exe` 安装，或直接运行免安装的 `gzhmubox.exe`。需要系统自带 WebView2（Windows 10/11 一般已有）。
 - **Android**：安装 `app-universal-release.apk`，最低 Android 7.0。
 
 Windows 安装包没有购买代码签名证书，首次运行可能出现 SmartScreen 提示，选择「仍要运行」即可。

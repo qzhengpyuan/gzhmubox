@@ -91,6 +91,22 @@ pub fn save(p: &Plan) -> Result<(), String> {
     std::fs::rename(&tmp, &fp).map_err(|e| format!("保存计划失败：{e}"))
 }
 
+/// 存计划时把上一轮的「已完成」清掉：改了目标或时段，上一次的结果就不再代表这一轮。
+pub fn resume_edit(plan: Plan) -> Plan {
+    edited(plan, &load())
+}
+
+fn edited(mut plan: Plan, old: &Plan) -> Plan {
+    if plan.done
+        && (plan.targets != old.targets
+            || plan.windows != old.windows
+            || plan.blackouts != old.blackouts)
+    {
+        plan.done = false;
+    }
+    plan
+}
+
 /// 手改过的计划也不能把循环拖成每秒一次：区间与轮次在这里兜一道。
 fn sanitize(mut p: Plan) -> Plan {
     if p.interval < MIN_INTERVAL {
@@ -815,10 +831,6 @@ fn year_of(chars: &[char], at: usize) -> i32 {
     default_year()
 }
 
-fn is_digit(chars: &[char], i: usize) -> bool {
-    chars.get(i).map_or(false, |c| c.is_ascii_digit())
-}
-
 fn read_num(chars: &[char], from: usize) -> Option<(u32, usize)> {
     let mut n = 0u32;
     let mut i = from;
@@ -998,12 +1010,19 @@ mod tests {
         }
     }
 
-    fn current_date_ymd() -> String {
-        chrono::Local::now().format("%Y-%m-%d").to_string()
-    }
-
     fn at(y: i32, m: u32, d: u32, h: u32, mi: u32) -> chrono::NaiveDateTime {
         chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap().and_hms_opt(h, mi, 0).unwrap()
+    }
+
+    #[test]
+    fn editing_targets_clears_previous_done() {
+        let old = Plan { done: true, targets: vec!["A".into()], ..Default::default() };
+        let same = Plan { done: true, targets: vec!["A".into()], ..Default::default() };
+        assert!(edited(same, &old).done);
+        let changed = Plan { done: true, targets: vec!["B".into()], ..Default::default() };
+        assert!(!edited(changed, &old).done);
+        let stopped = Plan { done: false, targets: vec!["B".into()], ..Default::default() };
+        assert!(!edited(stopped, &old).done);
     }
 
     #[test]

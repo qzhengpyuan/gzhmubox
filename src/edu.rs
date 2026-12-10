@@ -1929,10 +1929,9 @@ pub fn parse_profile(html: &str) -> Vec<Kv> {
 struct Cell {
     text: String,
     rowspan: usize,
-    colspan: usize,
 }
 
-/// 按 tr 切行、按 td/th 切格，并把 rowspan / colspan 读出来（默认 1）。
+/// 按 tr 切行、按 td/th 切格，并把 rowspan 读出来（默认 1）。
 fn table_cells(html: &str) -> Vec<Vec<Cell>> {
     let mut rows = Vec::new();
     let mut rest = html;
@@ -1965,7 +1964,6 @@ fn table_cells(html: &str) -> Vec<Vec<Cell>> {
             cells.push(Cell {
                 text: cell_text(raw),
                 rowspan: attr_num(attrs, "rowspan"),
-                colspan: attr_num(attrs, "colspan"),
             });
             if next.is_empty() {
                 break;

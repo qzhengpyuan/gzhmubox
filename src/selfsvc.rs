@@ -181,12 +181,6 @@ struct Session {
 
 static SESSION: Mutex<Session> = Mutex::new(Session { jar: Vec::new(), loaded: false });
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
 fn config_dir() -> PathBuf {
     crate::paths::data_dir()
 }
@@ -233,14 +227,6 @@ fn save_jar(jar: &[(String, String)]) {
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
         }
     }
-}
-
-#[derive(Deserialize, Default)]
-struct Cred {
-    #[serde(default)]
-    account: String,
-    #[serde(default)]
-    password: String,
 }
 
 /// 读本机已保存的账号密码：先校园网那条，再统一身份认证那条（自助服务与校园网同账号）。
@@ -2736,6 +2722,7 @@ mod tests {
         assert_eq!(parse_operator_logs("not json").total, 0);
     }
 
+    #[test]
     fn exchange_payload() {
         let r = exchange_req("tok", "241", "Ab3x").unwrap();
         assert_eq!(r.url, format!("{BASE}/service/doExchange"));
