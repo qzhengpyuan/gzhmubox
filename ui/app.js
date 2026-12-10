@@ -3463,9 +3463,10 @@ async function xkSubmit(id, pick) {
   const msg = function () { return $("xk-msg"); };
   if (msg()) msg().textContent = pick ? "提交选课…" : "提交退课…";
   // 退选走单独的命令：学校那边退课挂在选课结果页上，不等选课轮次开不开。
-  const r = (pick
-    ? await invoke("cmd_xk_submit", { batch: XK.batch, ids: [id], pick: true })
-    : await invoke("cmd_xk_drop", { ids: [id] }))
+  // catch 要接在 Promise 上，不能接在 await 之后的结果上（那样拿到的是字符串，没有 .catch）。
+  const r = await (pick
+    ? invoke("cmd_xk_submit", { batch: XK.batch, ids: [id], pick: true })
+    : invoke("cmd_xk_drop", { ids: [id] }))
     .catch(function (e) { return { ok: false, error: String(e) }; });
   XK.busy = false;
   const out = r && r.ok ? String(r.data || "") : ((r && r.error) || "提交失败");
