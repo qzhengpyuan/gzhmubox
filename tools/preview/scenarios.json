@@ -265,6 +265,128 @@
           700
         ]
       ]
+    },
+    {
+      "name": "d-svc-cj-list",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"cj\"]"
+        ],
+        [
+          "wait",
+          1000
+        ],
+        [
+          "eval",
+          "document.querySelector('#edu-cj table') && document.querySelector('#edu-cj table').scrollIntoView({block:'start'})"
+        ],
+        [
+          "wait",
+          500
+        ]
+      ]
+    },
+    {
+      "name": "d-svc-xj",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"xj\"]"
+        ],
+        [
+          "wait",
+          900
+        ]
+      ]
+    },
+    {
+      "name": "d-svc-ks",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"ks\"]"
+        ],
+        [
+          "wait",
+          900
+        ]
+      ]
+    },
+    {
+      "name": "m-svc-ks",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"ks\"]"
+        ],
+        [
+          "wait",
+          900
+        ]
+      ]
+    },
+    {
+      "name": "m-svc-xj",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"xj\"]"
+        ],
+        [
+          "wait",
+          900
+        ]
+      ]
+    },
+    {
+      "name": "m-settings-paper",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "theme": "paper",
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
     }
   ]
 }

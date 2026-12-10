@@ -32,10 +32,11 @@
     cmd_sites: { ok: true, data: sites.map((s, i) => ["site" + i, s]) },
     cmd_kw_groups: { ok: true, data: [{ name: "教务", on: true, words: ["选课", "考试", "+成绩"] }, { name: "生活", on: true, words: ["电费", "食堂", "-广告"] }] },
     cmd_cred_list: { ok: true, data: [{ service: "edu", account: "202******8", saved: true }, { service: "net", account: "202******8", saved: true }] },
-    cmd_edu_status: { ok: true, data: { logged_in: true, mode: "direct", name: "张三" } },
+    cmd_edu_status: { ok: true, data: { session: true, cookie: true, mode: "direct" } },
     cmd_net_status: { ok: true, data: { online: true, ip: "10.20.33.88", ssid: "GZHMU-Dorm", balance: 23.4 } },
     cmd_watched: { ok: true, data: rows.slice(0, 8) }
   };
+  for (const [k, v] of Object.entries(window.__M3_DEMO__ || {})) data[k] = v;
   window.__TAURI__ = {
     core: { invoke: (cmd) => Promise.resolve(data[cmd] === undefined ? { ok: false, error: "演示数据未提供", data: [] } : data[cmd]), convertFileSrc: (p) => p },
     event: { listen: () => Promise.resolve(() => {}) }

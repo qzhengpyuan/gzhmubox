@@ -74,7 +74,12 @@ try {
   await S("Page.enable");
   await S("Runtime.enable");
   const stubSrc = await readFile(path.join(ROOT, "tools/preview/stub.js"), "utf8");
-  await S("Page.addScriptToEvaluateOnNewDocument", { source: stubSrc });
+  let demo = "{}";
+  try { demo = await readFile("/tmp/gz-demo.json", "utf8"); } catch (_) {}
+  // JSON 里的 U+2028/U+2029 在 JS 源码里是换行符，直接拼进去会 SyntaxError
+  const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
+  const demoJs = demo.split(LS).join(String.fromCharCode(92) + "u2028").split(PS).join(String.fromCharCode(92) + "u2029");
+  await S("Page.addScriptToEvaluateOnNewDocument", { source: "window.__M3_DEMO__ = " + demoJs + ";\n" + stubSrc });
   await mkdir(OUT, { recursive: true });
 
   for (const sc of scenarios) {
@@ -95,6 +100,9 @@ try {
         await sleep(arg);
       } else if (kind === "eval") {
         await S("Runtime.evaluate", { expression: arg });
+      } else if (kind === "evalq") {
+        const res = await S("Runtime.evaluate", { expression: arg, returnByValue: true });
+        console.log("EVAL", JSON.stringify(res.result && res.result.value).slice(0, 300));
       } else if (kind === "scroll") {
         await S("Runtime.evaluate", { expression: '(document.querySelector(' + JSON.stringify(arg) + ')||{}).scrollTop=' + (step[2] || 0) });
       }

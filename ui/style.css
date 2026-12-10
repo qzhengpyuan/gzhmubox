@@ -130,7 +130,10 @@ html[data-theme="paper"], html[data-theme="sepia"], html[data-theme="forest"] {
   cursor: pointer;
   transition: color var(--dur), background var(--dur);
 }
-.sb-item svg { width: 24px; height: 24px; flex: 0 0 auto; }
+.sb-item svg { width: 24px; height: 24px; flex: 0 0 auto; fill: currentColor; }
+.sb-item .ic-fill { display: none; }
+.sb-item.active .ic-fill { display: block; }
+.sb-item.active .ic-out { display: none; }
 .sb-item span { display: block; }
 .sb-item:hover { color: var(--md-on-surface); }
 .sb-item:hover svg { opacity: 1; }
@@ -198,6 +201,8 @@ html[data-theme="paper"], html[data-theme="sepia"], html[data-theme="forest"] {
   cursor: pointer;
   transition: background var(--dur), color var(--dur);
 }
+.tb-btn svg, .iconbtn svg { width: 22px; height: 22px; fill: currentColor; }
+.seacts .iconbtn svg { width: 20px; height: 20px; }
 .tb-btn:hover, .iconbtn:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); color: var(--md-on-surface); }
 .tb-btn:active, .iconbtn:active { background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); }
 .tb-btn.active { color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 12%, transparent); }
