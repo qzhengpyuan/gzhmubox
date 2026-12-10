@@ -714,13 +714,11 @@ tr:hover .bodymark.none { opacity: .9; }
 }
 .themeopt:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transparent); border-color: var(--md-outline); }
 .themeopt.active { border-color: var(--md-primary); box-shadow: inset 0 0 0 1px var(--md-primary); color: var(--md-primary); }
-.swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--md-outline-variant); flex: 0 0 auto; }
-.swatch-dark { background: #0d1117; }
-.swatch-paper { background: #ffffff; }
-.swatch-ink { background: #16181a; }
-.swatch-sepia { background: #efe6d3; }
-.swatch-forest { background: #dfe7d8; }
-.swatch-night-blue { background: #111827; }
+.swatch {
+  width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--md-outline-variant);
+  background: var(--sw); flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+}
+.swatch::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--sa); }
 
 /* ================= 校园卡 ================= */
 .billrow {
@@ -1347,8 +1345,9 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   table.grid.examgrid td.title { font-size: 12px; }
   table.grid.examgrid colgroup { display: none; }
 
-  /* 手机课表：节次列收窄 */
-  .kbgrid { grid-template-columns: 34px repeat(7, minmax(0, 1fr)); gap: 2px; font-size: 11px; }
+  /* 手机课表：七列塞不下 390px，给一个可横滑的最小宽度，节次列吸边 */
+  .kbgrid { grid-template-columns: 34px repeat(7, minmax(0, 1fr)); gap: 2px; font-size: 11px; min-width: 600px; }
+  .kbgrid .kbperiod { position: sticky; left: 0; z-index: 2; background: var(--md-surface); }
   .kbgrid .kbhd { font-size: 10px; padding: 3px 0; }
   .kbgrid .kbhd span { font-size: 8.5px; }
   .kbgrid .kbperiod b { font-size: 10.5px; }

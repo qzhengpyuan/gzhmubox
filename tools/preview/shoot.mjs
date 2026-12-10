@@ -52,7 +52,8 @@ async function waitHttp(url, tries = 100) {
   throw new Error("chrome CDP 没起来");
 }
 
-const scenarios = JSON.parse(await readFile(path.join(ROOT, "tools/preview/scenarios.json"), "utf8")).scenarios;
+const all = JSON.parse(await readFile(path.join(ROOT, "tools/preview/scenarios.json"), "utf8")).scenarios;
+const scenarios = process.env.ONLY ? all.filter((s) => s.name.includes(process.env.ONLY)) : all;
 
 const chrome = spawn("google-chrome", [
   "--headless=new", "--remote-debugging-port=" + PORT, "--user-data-dir=" + PROFILE,
@@ -83,6 +84,7 @@ try {
   await mkdir(OUT, { recursive: true });
 
   for (const sc of scenarios) {
+    if (process.env.ONLY) console.log("only:", process.env.ONLY);
     await S("Emulation.setDeviceMetricsOverride", {
       width: sc.width, height: sc.height, deviceScaleFactor: 1, mobile: !!sc.mobile,
     });

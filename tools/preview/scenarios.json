@@ -387,6 +387,86 @@
           700
         ]
       ]
+    },
+    {
+      "name": "t-ink",
+      "width": 1440,
+      "height": 900,
+      "theme": "ink",
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "t-sepia",
+      "width": 1440,
+      "height": 900,
+      "theme": "sepia",
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "t-night",
+      "width": 1440,
+      "height": 900,
+      "theme": "night-blue",
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "cmp-dark",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "cmp-night",
+      "width": 1440,
+      "height": 900,
+      "theme": "night-blue",
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
     }
   ]
 }
