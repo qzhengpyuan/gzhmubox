@@ -892,6 +892,10 @@ pub fn verdict(body: &str, pick: bool) -> String {
     if msg.contains("冲突") {
         return format!("课表冲突：{msg}");
     }
+    // 学校对「这门已经选过」只回这句，不是失败，是界面上的已选状态没跟上。
+    if pick && msg.contains("已选择") {
+        return format!("这门已经选上了（学校回：{msg}）");
+    }
     if !msg.is_empty() {
         return msg;
     }
@@ -968,6 +972,7 @@ mod tests {
         assert_eq!(verdict(r#"{"success":false,"message":"该课程人数已满"}"#, true), "课程已满，没抢到名额");
         assert!(verdict(r#"{"success":false,"message":"与已有课程时间冲突"}"#, true).contains("课表冲突"));
         assert_eq!(verdict(r#"{"success":false,"message":"不在选课时间范围内"}"#, true), "不在选课时间范围内");
+        assert!(verdict(r#"{"success":false,"message":"选课失败：当前教学班已选择！"}"#, true).contains("已经选上了"));
     }
 
     #[test]
