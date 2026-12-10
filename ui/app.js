@@ -2869,10 +2869,7 @@ const XK = {
 const XKP = { plan: null, filter: "", timer: 0, busy: false, note: "", open: null };
 
 function xkNote(d) {
-  const bits = [];
-  if (d.batch_name) bits.push(d.batch_name);
-  if (d.stu && d.stu.length) bits.push(d.stu.map(function (s) { return s[0] + s[1]; }).join(" · "));
-  return bits.join("　");
+  return d.batch_name || "";
 }
 
 function xkRow(r) {
