@@ -1,0 +1,270 @@
+{
+  "scenarios": [
+    {
+      "name": "d-home-today",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"home\"]"
+        ],
+        [
+          "click",
+          "[data-htab=\"today\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-home-school",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"home\"]"
+        ],
+        [
+          "click",
+          "[data-htab=\"school\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-msg-watch",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "click",
+          "[data-view=\"watch\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-msg-all",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "click",
+          "[data-view=\"all\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-svc-kb",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"kb\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-svc-cj",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"cj\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-svc-xk",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"xk\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-card",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"card\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-net",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"net\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-settings",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "d-settings-paper",
+      "width": 1440,
+      "height": 900,
+      "theme": "paper",
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "m-home-today",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"home\"]"
+        ],
+        [
+          "click",
+          "[data-htab=\"today\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "m-msg",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "m-svc-kb",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "click",
+          "[data-etab=\"kb\"]"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    },
+    {
+      "name": "m-settings",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          700
+        ]
+      ]
+    }
+  ]
+}
