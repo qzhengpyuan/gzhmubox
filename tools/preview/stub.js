@@ -37,6 +37,8 @@
     cmd_watched: { ok: true, data: rows.slice(0, 8) }
   };
   for (const [k, v] of Object.entries(window.__M3_DEMO__ || {})) data[k] = v;
+  // 场景中途换一份返回（例如把会话改成未登录），invoke 每次都查 data，改完立刻生效
+  window.__M3_SET__ = (k, v) => { data[k] = v; };
   window.__TAURI__ = {
     core: { invoke: (cmd) => Promise.resolve(data[cmd] === undefined ? { ok: false, error: "演示数据未提供", data: [] } : data[cmd]), convertFileSrc: (p) => p },
     event: { listen: () => Promise.resolve(() => {}) }

@@ -616,7 +616,28 @@ function fmtNum(v) {
 
 
 
+// ---------- 可折叠区（登录 / 凭证按登录状态默认收起） ----------
+const FOLDS = {};
+function foldSetup(id, open) {
+  const card = $(id);
+  if (!card) return null;
+  const head = card.querySelector(".fold-head");
+  const body = card.querySelector(".fold-body");
+  if (!head || !body) return null;
+  const apply = (v) => {
+    card.classList.toggle("collapsed", !v);
+    head.setAttribute("aria-expanded", v ? "true" : "false");
+    body.hidden = !v;
+  };
+  apply(!!open);
+  head.addEventListener("click", () => apply(card.classList.contains("collapsed")));
+  const api = { set: apply, open: () => apply(true), close: () => apply(false) };
+  FOLDS[id] = api;
+  return api;
+}
+
 // ---------- 设置页：已保存的账号 ----------
+let credFoldSaved = null;
 async function credRender() {
   const box = $("cred-list");
   if (!box) return;
@@ -629,6 +650,14 @@ async function credRender() {
       : '<span class="cacc none">未保存</span>';
     return `<div class="credrow"><span class="clabel">${esc(c.label)}</span>${acc}</div>`;
   }).join("");
+  const saved = list.filter((c) => c.saved).length;
+  const note = $("cred-note");
+  if (note) note.textContent = saved ? saved + " 个已保存" : "未保存";
+  const fold = FOLDS["cred-group"] || foldSetup("cred-group", true);
+  if (fold && credFoldSaved !== saved) {
+    credFoldSaved = saved;
+    fold.set(saved === 0);
+  }
   for (const b of box.querySelectorAll(".js-cred-clear")) {
     b.addEventListener("click", async () => {
       const resp = await invoke("cmd_cred_clear", { service: b.dataset.service }).catch((e) => ({ ok: false, error: String(e) }));
@@ -2212,7 +2241,19 @@ async function eduStatus() {
   } else {
     setPill("edu-state", "ok", "已登录");
   }
+  ssoMsg2(on ? "已登录" : EDU.vpnBlocked ? "需重新授权" : "未登录");
+  ssoFoldSync(on, EDU.vpnBlocked);
   return on;
+}
+
+// 认证卡跟着会话状态收放；只在状态翻转时动，免得抢用户手动展开的操作
+let ssoFoldWant = null;
+function ssoFoldSync(loggedIn, blocked) {
+  const want = !!loggedIn && !blocked;
+  if (ssoFoldWant === want) return;
+  ssoFoldWant = want;
+  const fold = FOLDS["sso-card"] || foldSetup("sso-card", true);
+  if (fold) fold.set(!want);
 }
 
 function eduReset() {
@@ -3758,7 +3799,19 @@ async function netCheck() {
     // 三态：不在校园网 / 在校园网未认证 / 其它（网关异常）
     NET.state.textContent = d.message || "未联网或未登录校园网";
   }
+  netFoldSync(!!d.online);
   return d;
+}
+
+// 认证卡跟着联网状态收放；只在状态翻转时动，免得抢用户手动展开的操作
+let netFoldOnline = null;
+function netFoldSync(online) {
+  const note = $("net-login-note");
+  if (note) note.textContent = online ? "已认证" : "未认证";
+  if (netFoldOnline === online) return;
+  netFoldOnline = online;
+  const fold = FOLDS["net-login-card"] || foldSetup("net-login-card", true);
+  if (fold) fold.set(!online);
 }
 
 async function netLogin() {

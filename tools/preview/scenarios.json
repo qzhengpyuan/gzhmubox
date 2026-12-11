@@ -467,6 +467,113 @@
           700
         ]
       ]
+    },
+    {
+      "name": "fold-login",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          1200
+        ],
+        [
+          "evalq",
+          "JSON.stringify({top:Math.round(document.querySelector('#sso-card .fold-head').getBoundingClientRect().top),left:Math.round(document.querySelector('#sso-card .fold-head').getBoundingClientRect().left),h:Math.round(document.querySelector('#sso-card .fold-head').getBoundingClientRect().height)})"
+        ]
+      ]
+    },
+    {
+      "name": "fold-logout",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          1200
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const c=document.getElementById('sso-card'),h=c.querySelector('.fold-head'),b=document.getElementById('sso-form'),ch=c.querySelector('.fold-chev');const r=e=>{const x=e.getBoundingClientRect();return Math.round(x.height)+'x'+Math.round(x.width)};return {cls:c.className,head:r(h),body:r(b),chev:getComputedStyle(ch).transform,note:document.getElementById('sso-msg2').textContent,vis:getComputedStyle(b).display};})())"
+        ],
+        [
+          "eval",
+          "__M3_SET__('cmd_edu_status',{ok:true,data:{session:false,cookie:false}}); eduStatus();"
+        ],
+        [
+          "wait",
+          700
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const c=document.getElementById('sso-card'),h=c.querySelector('.fold-head'),b=document.getElementById('sso-form'),ch=c.querySelector('.fold-chev');const r=e=>{const x=e.getBoundingClientRect();return Math.round(x.height)+'x'+Math.round(x.width)};return {cls:c.className,head:r(h),body:r(b),chev:getComputedStyle(ch).transform,note:document.getElementById('sso-msg2').textContent,vis:getComputedStyle(b).display};})())"
+        ]
+      ]
+    },
+    {
+      "name": "fold-phone",
+      "width": 390,
+      "height": 844,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          1200
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const c=document.getElementById('sso-card'),h=c.querySelector('.fold-head');const xs=[...h.children].map(e=>{const r=e.getBoundingClientRect();return {t:(e.textContent||'svg').slice(0,8),x:Math.round(r.x),w:Math.round(r.width),h:Math.round(r.height)}});return {head:h.getBoundingClientRect().width,parts:xs,scrollW:document.documentElement.scrollWidth,innerW:window.innerWidth};})())"
+        ]
+      ]
+    },
+    {
+      "name": "fold-net",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"net\"]"
+        ],
+        [
+          "wait",
+          1500
+        ],
+        [
+          "evalq",
+          "JSON.stringify({sso:document.getElementById('sso-card').className,ssoHidden:document.getElementById('sso-form').hidden,ssoNote:document.getElementById('sso-msg2').textContent,net:document.getElementById('net-login-card').className,netHidden:document.getElementById('net-login-form').hidden,netNote:document.getElementById('net-login-note').textContent,cred:(document.getElementById('cred-group')||{}).className,credNote:(document.getElementById('cred-note')||{}).textContent})"
+        ]
+      ]
+    },
+    {
+      "name": "fold-cred",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "eval",
+          "credRender()"
+        ],
+        [
+          "wait",
+          900
+        ],
+        [
+          "evalq",
+          "JSON.stringify({sso:document.getElementById('sso-card').className,ssoHidden:document.getElementById('sso-form').hidden,ssoNote:document.getElementById('sso-msg2').textContent,net:document.getElementById('net-login-card').className,netHidden:document.getElementById('net-login-form').hidden,netNote:document.getElementById('net-login-note').textContent,cred:(document.getElementById('cred-group')||{}).className,credNote:(document.getElementById('cred-note')||{}).textContent})"
+        ]
+      ]
     }
   ]
 }

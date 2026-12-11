@@ -624,6 +624,26 @@ tr:hover .bodymark.none { opacity: .9; }
 .card.disabled { opacity: .55; }
 .card.disabled button { cursor: not-allowed; }
 
+/* 可折叠区：登录与凭证在已登录时收起，点标题展开 */
+.card.fold, .setgroup.fold { padding: 0; }
+.fold-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: auto;
+  padding: 14px 18px; background: none; border: 0; border-radius: inherit;
+  color: inherit; font: inherit; text-align: left; justify-content: flex-start; cursor: pointer;
+}
+.setgroup.fold .fold-head { padding: 16px 20px; }
+.fold-head:hover { background: color-mix(in srgb, var(--md-on-surface) 4%, transparent); }
+.fold-head:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.fold-title { font-size: 14px; font-weight: 500; letter-spacing: .1px; }
+.setgroup.fold .fold-title { font-size: 15px; }
+.fold-head .fold-note { margin: 0 0 0 auto; font-size: 12px; color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-chev { width: 20px; height: 20px; flex: 0 0 auto; fill: var(--md-on-surface-variant); transition: transform .18s ease; }
+.fold.collapsed .fold-chev { transform: rotate(-90deg); }
+.fold-body { padding: 0 18px 16px; }
+.setgroup.fold .fold-body { padding: 0 20px 18px; }
+.fold-body.form, .fold-body.ssoform { margin-top: 0; }
+.fold.collapsed .fold-body { display: none; }
+
 .hint { color: var(--md-on-surface-variant); font-size: 12px; line-height: 1.7; margin: 8px 0 0; }
 .hint code { color: var(--md-primary); }
 
@@ -1283,6 +1303,12 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   .listwrap { padding: 8px; overflow: visible; }
 
   .card { padding: 14px; margin-bottom: 10px; }
+  .card.fold, .setgroup.fold { padding: 0; }
+  .fold-head { padding: 13px 14px; }
+  .setgroup.fold .fold-head { padding: 14px 16px; }
+  .fold-head, .fold-head span, .fold-head svg { touch-action: manipulation; }
+  .fold-body { padding: 0 14px 14px; }
+  .setgroup.fold .fold-body { padding: 0 16px 16px; }
   .cardline { flex-wrap: wrap; gap: 6px; }
   .cardline.sp { align-items: flex-start; }
   .todaygrid, .homegrid { grid-template-columns: 1fr !important; }
