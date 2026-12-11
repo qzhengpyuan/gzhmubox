@@ -1324,7 +1324,7 @@ function overlayEl() {
     '<button class="mini" id="ov-fit">适应窗口</button><button class="mini" id="ov-close">关闭</button></div>' +
     '<div class="ovwrap"><aside class="ovside" id="ov-side" hidden>' +
     '<div class="ovside-head"><span>楼栋图例</span><span class="ovsp"></span><button class="mini" id="ov-side-close">收起</button></div>' +
-    '<input id="ov-q" class="ovq" placeholder="搜楼名或编号" autocomplete="off"><div id="ov-list" class="ovlist"></div></aside>' +
+    '<input id="ov-q" type="text" class="ovq" placeholder="搜楼名或编号" autocomplete="off"><div id="ov-list" class="ovlist"></div></aside>' +
     '<div class="ovbody" id="ov-body"><div class="ovcanvas" id="ov-canvas"><img id="ov-img" alt="">' +
     '<div class="ovdots" id="ov-dots"></div></div></div></div>';
   document.body.appendChild(ov);
@@ -3069,7 +3069,7 @@ function xkpCoursesHTML() {
     ? '<div class="hint">还有 ' + (hit.length - show.length) + " 门没显示，用上面的搜索缩小范围</div>"
     : "";
   return '<div class="xkp-courses"><div class="cardline sp"><span>课程表 ' + all.length + " 门</span>"
-    + '<input class="xkfilter" id="xkp-q" placeholder="搜课程名 / 编号" value="' + esc(XKP.filter) + '"></div>'
+    + '<input type="text" class="xkfilter" id="xkp-q" placeholder="搜课程名 / 编号" value="' + esc(XKP.filter) + '"></div>'
     + '<div class="xkpicklist">' + (rows || '<div class="hint">没有匹配的课</div>') + "</div>" + more + "</div>";
 }
 
@@ -3108,7 +3108,7 @@ function xkpHTML() {
     + '<textarea id="xkp-blackouts" rows="2" placeholder="一行一段：每天 时:分-时:分（没有就留空）">'
     + esc((p.blackouts || []).join("\n")) + "</textarea></div>"
     + '<div class="xkfield"><span>什么时候开始</span>'
-    + '<input id="xkp-start-at" placeholder="留空 = 用最早的一段开放时间" value="' + esc(p.start || "") + '"></div>'
+    + '<input id="xkp-start-at" type="text" placeholder="留空 = 用最早的一段开放时间" value="' + esc(p.start || "") + '"></div>'
     + '<details class="xkp-import"><summary>从教务处通知里取时间</summary>'
     + '<textarea id="xkp-notice" rows="4" placeholder="把选课通知的正文贴进来，只读时段，不联网"></textarea>'
     + '<button class="mini" id="btn-xkp-notice">读出时段</button></details>'
@@ -3189,10 +3189,10 @@ function xkListHTML() {
       return '<label class="xkchk"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + label + "</label>";
     };
     return '<div class="xksearch">'
-      + '<input id="xk-q-name" placeholder="课程名或编号" value="' + esc(q.kw) + '">'
-      + '<input id="xk-q-teacher" placeholder="上课教师" value="' + esc(q.teacher) + '">'
+      + '<input id="xk-q-name" type="text" placeholder="课程名或编号" value="' + esc(q.kw) + '">'
+      + '<input id="xk-q-teacher" type="text" placeholder="上课教师" value="' + esc(q.teacher) + '">'
       + '<select id="xk-q-week">' + week + "</select>"
-      + '<input id="xk-q-kind" placeholder="通选类别" value="' + esc(q.kind) + '">'
+      + '<input id="xk-q-kind" type="text" placeholder="通选类别" value="' + esc(q.kind) + '">'
       + '<select id="xk-q-size">' + sizes + "</select>"
       + '<button class="mini primary" id="btn-xk-search">查询</button>'
       + '<button class="mini" id="btn-xk-clear">重置</button>'

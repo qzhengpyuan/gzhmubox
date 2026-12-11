@@ -726,25 +726,6 @@
       ]
     },
     {
-      "name": "d-rects",
-      "width": 1380,
-      "height": 860,
-      "steps": [
-        [
-          "click",
-          ".sb-item[data-sec=\"msg\"]"
-        ],
-        [
-          "wait",
-          900
-        ],
-        [
-          "evalq",
-          "JSON.stringify({nav:[...document.querySelectorAll(\".sb-item\")].map(b=>{const r=b.getBoundingClientRect();return {sec:b.dataset.sec,x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}}),rows:(()=>{const t=document.querySelector(\"#rows tr\");if(!t)return null;const r=t.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),title:t.dataset.title}})()})"
-        ]
-      ]
-    },
-    {
       "name": "m-theme-settings",
       "width": 390,
       "height": 844,
@@ -761,6 +742,108 @@
         [
           "evalq",
           "JSON.stringify({n:document.querySelectorAll(\".themeopt\").length,w:document.documentElement.scrollWidth,cols:getComputedStyle(document.querySelector(\".themes\")).gridTemplateColumns,auto:(()=>{const b=document.querySelector('.themeopt[data-theme=\"auto\"]');const r=b.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]})()})"
+        ]
+      ]
+    },
+    {
+      "name": "d-inputs",
+      "width": 1380,
+      "height": 860,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "JSON.stringify([\"q\",\"scope\"].map(function(id){var e=document.getElementById(id);var s=getComputedStyle(e);var r=e.getBoundingClientRect();return [id,Math.round(r.height),Math.round(r.width),s.paddingLeft,s.borderRadius,s.fontSize];}))"
+        ],
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          700
+        ],
+        [
+          "evalq",
+          "JSON.stringify([\"sso-account\",\"sso-password\",\"sso-captcha\"].map(function(id){var e=document.getElementById(id);var s=getComputedStyle(e);var r=e.getBoundingClientRect();return [id,Math.round(r.height),Math.round(r.width),s.paddingLeft,s.paddingRight,s.borderTopWidth,s.borderRadius,s.fontSize];}))"
+        ],
+        [
+          "eval",
+          "(function(){var b=document.querySelector('#sso-card .fold-head'); if(b && b.getAttribute('aria-expanded')==='false') b.click();})()"
+        ],
+        [
+          "wait",
+          500
+        ]
+      ]
+    },
+    {
+      "name": "d-inputs-settings",
+      "width": 1380,
+      "height": 860,
+      "theme": "paper",
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          600
+        ]
+      ]
+    },
+    {
+      "name": "m-inputs-sso",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          700
+        ],
+        [
+          "eval",
+          "(function(){var b=document.querySelector('#sso-card .fold-head'); if(b && b.getAttribute('aria-expanded')==='false') b.click();})()"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "JSON.stringify([\"sso-account\",\"sso-password\",\"sso-captcha\"].map(function(id){var e=document.getElementById(id);var s=getComputedStyle(e);var r=e.getBoundingClientRect();return [id,Math.round(r.height),Math.round(r.width),s.fontSize,s.borderRadius];}))"
+        ]
+      ]
+    },
+    {
+      "name": "d-inputs-bar",
+      "width": 1380,
+      "height": 860,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          600
+        ],
+        [
+          "evalq",
+          "JSON.stringify([\"q\",\"scope\",\"days\",\"site\"].map(function(id){var e=document.getElementById(id);var r=e.getBoundingClientRect();var s=getComputedStyle(e);return [id,Math.round(r.height),Math.round(r.width),s.paddingLeft,s.fontSize];}))"
         ]
       ]
     }

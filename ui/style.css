@@ -275,7 +275,7 @@ button.mini {
 button.mini.text { padding: 0 8px; }
 
 /* ================= 输入框（M3 outlined text field） ================= */
-input[type=text], input[type=password], input[type=search], input[type=date], input[type=number],
+input[type=text], input[type=password], input[type=search], input[type=date], input[type=number], input:not([type]),
 textarea, select {
   background: transparent;
   color: var(--md-on-surface);
@@ -284,7 +284,7 @@ textarea, select {
   font-size: 13px;
   transition: border-color var(--dur), box-shadow var(--dur), background var(--dur);
 }
-input[type=text], input[type=password], input[type=search], input[type=date], input[type=number] {
+input[type=text], input[type=password], input[type=search], input[type=date], input[type=number], input:not([type]) {
   height: 34px;
   padding: 0 12px;
 }
@@ -459,9 +459,9 @@ img.cap, #sso-capimg, #acc-capimg, #acc-ex-capimg { background: #fff; }
   border-bottom: 1px solid var(--md-outline-variant);
 }
 .q { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.q input { flex: 1 1 auto; width: 100%; min-width: 120px; height: 40px; border-radius: var(--md-shape-xs); }
-.q .chip-sel { flex: 0 0 auto; height: 40px; }
-.bar > select { width: 100%; height: 40px; }
+.q input { flex: 1 1 auto; width: 100%; min-width: 120px; }
+.q .chip-sel { flex: 0 0 auto; }
+.bar > select { width: 100%; height: 34px; }
 .bar > button { height: 40px; }
 
 .lists { flex: 1 1 auto; min-height: 0; display: block; overflow: auto; }
@@ -1113,7 +1113,8 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
 .xkptools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 8px; }
 .xkfield { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 12.5px; }
 .xkfield > span { color: var(--md-on-surface-variant); }
-.xkfield textarea, .xkfield input, .xkfilter, .xkp-import textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px; resize: vertical; }
+.xkfield textarea, .xkp-import textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px; resize: vertical; }
+.xkfield input, .xkfilter { width: 100%; box-sizing: border-box; }
 .xkchips { display: flex; flex-wrap: wrap; gap: 5px; }
 .xkchip { height: 26px; }
 .xkchip b { cursor: pointer; color: var(--md-on-surface-variant); font-weight: 400; padding: 0 2px; }
