@@ -85,6 +85,13 @@ cargo build --release
 
 也可以直接跑仓库里的 `./run.sh`。
 
+从源码跑时建议装一次桌面入口，任务栏、应用菜单和窗口图标才会显示广医box 自己的图标
+（Wayland 没有给窗口单独设图标的协议，图案是按窗口 app_id 找同名 `.desktop` 的 `Icon=` 得来）：
+
+```bash
+./scripts/install-desktop.sh
+```
+
 打包 Linux 安装包：
 
 ```bash
