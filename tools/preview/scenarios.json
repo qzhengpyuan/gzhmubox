@@ -743,6 +743,26 @@
           "JSON.stringify({nav:[...document.querySelectorAll(\".sb-item\")].map(b=>{const r=b.getBoundingClientRect();return {sec:b.dataset.sec,x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}}),rows:(()=>{const t=document.querySelector(\"#rows tr\");if(!t)return null;const r=t.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),title:t.dataset.title}})()})"
         ]
       ]
+    },
+    {
+      "name": "m-theme-settings",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "JSON.stringify({n:document.querySelectorAll(\".themeopt\").length,w:document.documentElement.scrollWidth,cols:getComputedStyle(document.querySelector(\".themes\")).gridTemplateColumns,auto:(()=>{const b=document.querySelector('.themeopt[data-theme=\"auto\"]');const r=b.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]})()})"
+        ]
+      ]
     }
   ]
 }
