@@ -123,8 +123,8 @@ fn strip_tags(raw: &str) -> String {
     tag_re().replace_all(&unescaped, " ").into_owned()
 }
 
-/// 极简实体解码：只处理校内页面实际出现的几种。
-fn unescape_html(s: &str) -> String {
+/// 极简实体解码：命名实体 + 十进制/十六进制数字实体。
+pub(crate) fn unescape_html(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
     }

@@ -145,10 +145,7 @@ fn strip_tags(s: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
+    crate::parser::unescape_html(&out)
         .replace('\u{3000}', " ")
         .split_whitespace()
         .collect::<Vec<_>>()

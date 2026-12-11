@@ -1197,10 +1197,7 @@ fn attr_value(attrs: &str, name: &str) -> Option<String> {
 fn strip_tags(s: &str) -> String {
     let Ok(re) = regex::Regex::new(r"(?is)<[^>]*>") else { return s.to_string() };
     let t = re.replace_all(s, " ");
-    t.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
+    crate::parser::unescape_html(&t)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

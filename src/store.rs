@@ -282,6 +282,9 @@ impl Store {
 
 /// 取命中词前后若干字作为片段。
 pub fn snippet(text: &str, needle: &str) -> String {
+    // 旧版本入库的正文没解实体，摘要里会露出 &nbsp;，这里先解再截。
+    let text = crate::parser::unescape_html(text);
+    let text = text.as_str();
     const RADIUS: usize = 40;
     let chars: Vec<char> = text.chars().collect();
     let needle_chars: Vec<char> = needle.chars().collect();
@@ -377,6 +380,14 @@ mod tests {
         let s = snippet(&text, "关键词");
         assert!(s.contains("关键词"));
         assert!(s.starts_with('…'));
+    }
+
+    #[test]
+    fn snippet_decodes_legacy_entities() {
+        let text = "通知&nbsp;内容：A&amp;B&nbsp;请查收。".to_string() + &"补足".repeat(30);
+        let s = snippet(&text, "通知");
+        assert!(!s.contains("&nbsp;") && !s.contains("&amp;"), "got: {s}");
+        assert!(s.contains("A&B"), "got: {s}");
     }
 
     #[test]

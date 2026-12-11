@@ -680,6 +680,69 @@
           "JSON.stringify((()=>{const i=document.getElementById('sso-password'),w=i.closest('.pwwrap');return {inputW:Math.round(i.getBoundingClientRect().width),wrapW:Math.round(w.getBoundingClientRect().width),parentW:Math.round(w.parentElement.getBoundingClientRect().width),scrollW:document.documentElement.scrollWidth,innerW:window.innerWidth};})())"
         ]
       ]
+    },
+    {
+      "name": "d-theme-auto-follow",
+      "width": 1440,
+      "height": 900,
+      "media": "dark",
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"settings\"]"
+        ],
+        [
+          "wait",
+          300
+        ],
+        [
+          "evalq",
+          "JSON.stringify(({\n  theme: document.documentElement.dataset.theme,\n  choice: document.documentElement.dataset.themeChoice,\n  active: [...document.querySelectorAll(\".themeopt.active\")].map(b => b.dataset.theme),\n  stored: localStorage.getItem(\"gzhmubox.theme\")\n}))"
+        ],
+        [
+          "click",
+          ".themeopt[data-theme=\"auto\"]"
+        ],
+        [
+          "wait",
+          200
+        ],
+        [
+          "evalq",
+          "JSON.stringify(({\n  theme: document.documentElement.dataset.theme,\n  choice: document.documentElement.dataset.themeChoice,\n  active: [...document.querySelectorAll(\".themeopt.active\")].map(b => b.dataset.theme),\n  stored: localStorage.getItem(\"gzhmubox.theme\")\n}))"
+        ],
+        [
+          "media",
+          "light"
+        ],
+        [
+          "evalq",
+          "JSON.stringify(({\n  theme: document.documentElement.dataset.theme,\n  choice: document.documentElement.dataset.themeChoice,\n  active: [...document.querySelectorAll(\".themeopt.active\")].map(b => b.dataset.theme),\n  stored: localStorage.getItem(\"gzhmubox.theme\")\n}))"
+        ],
+        [
+          "wait",
+          200
+        ]
+      ]
+    },
+    {
+      "name": "d-rects",
+      "width": 1380,
+      "height": 860,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          900
+        ],
+        [
+          "evalq",
+          "JSON.stringify({nav:[...document.querySelectorAll(\".sb-item\")].map(b=>{const r=b.getBoundingClientRect();return {sec:b.dataset.sec,x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}}),rows:(()=>{const t=document.querySelector(\"#rows tr\");if(!t)return null;const r=t.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),title:t.dataset.title}})()})"
+        ]
+      ]
     }
   ]
 }

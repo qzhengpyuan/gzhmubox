@@ -88,6 +88,9 @@ try {
     await S("Emulation.setDeviceMetricsOverride", {
       width: sc.width, height: sc.height, deviceScaleFactor: 1, mobile: !!sc.mobile,
     });
+    if (sc.media) {
+      await S("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: sc.media }] });
+    }
     await S("Page.navigate", { url: PAGE });
     await sleep(sc.settle || 1200);
     if (sc.theme) {
@@ -105,6 +108,9 @@ try {
       } else if (kind === "evalq") {
         const res = await S("Runtime.evaluate", { expression: arg, returnByValue: true });
         console.log("EVAL", JSON.stringify(res.result && res.result.value).slice(0, 300));
+      } else if (kind === "media") {
+        await S("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: arg }] });
+        await sleep(150);
       } else if (kind === "scroll") {
         await S("Runtime.evaluate", { expression: '(document.querySelector(' + JSON.stringify(arg) + ')||{}).scrollTop=' + (step[2] || 0) });
       }

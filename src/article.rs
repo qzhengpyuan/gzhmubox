@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::fetch::{decode, is_maintenance, client};
+use crate::parser::unescape_html;
 
 fn script_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -106,7 +107,8 @@ pub fn extract_text(page_html: &str) -> String {
             // 段落转换行，保留可读性
             let with_breaks = block_break_re().replace_all(seg, "\n");
             let no_tags = tag_re().replace_all(&with_breaks, " ");
-            let text = ws_re().replace_all(&no_tags, " ").into_owned();
+            // 实体要在去标签之后解：先解会把 &lt;p&gt; 变成真标签再被删掉。
+            let text = ws_re().replace_all(&unescape_html(&no_tags), " ").into_owned();
             let text = squeeze_cjk_spaces(&text);
             if text.chars().count() > 40 {
                 raw = text;
@@ -122,7 +124,7 @@ pub fn extract_text(page_html: &str) -> String {
             .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
             .unwrap_or_else(|| body.clone());
         let no_tags = tag_re().replace_all(&seg, " ");
-        raw = ws_re().replace_all(&no_tags, " ").into_owned();
+        raw = ws_re().replace_all(&unescape_html(&no_tags), " ").into_owned();
     }
 
     let cleaned = tail_noise_re().replace(&raw, "").into_owned();
@@ -216,6 +218,17 @@ mod tests {
         let t = extract_text(html);
         assert!(t.contains("重修考试安排"), "got: {t}");
         assert!(!t.contains("上一篇"), "got: {t}");
+    }
+
+    #[test]
+    fn decodes_html_entities() {
+        let html = r#"<html><body><div class="v_news_content">
+            <p>A&amp;B&nbsp;C&#39;D&#x4e2d;</p>
+            <p>后半句补足长度补足长度补足长度补足长度补足长度补足长度</p>
+        </div></body></html>"#;
+        let t = extract_text(html);
+        assert!(t.contains("A&B C'D中"), "got: {t}");
+        assert!(!t.contains("&amp;") && !t.contains("&nbsp;") && !t.contains("&#"), "got: {t}");
     }
 
     #[test]

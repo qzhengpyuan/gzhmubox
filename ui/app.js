@@ -1555,11 +1555,21 @@ const THEMES = ["dark", "paper", "ink", "sepia", "forest", "night-blue"];
 // 旧版存过 light（白）/ mono（灰阶），这两套已删：light 并到 paper，mono 回退默认。
 const THEME_ALIAS = { light: "paper", mono: "dark" };
 
+// 跟随系统：深色用「黑色」，浅色用「白色」；只影响 auto 这一种选择。
+const sysDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function resolveTheme(name) {
+  if (name === "auto") return sysDark && sysDark.matches ? "dark" : "paper";
+  return THEMES.includes(name) ? name : "dark";
+}
+
 function applyTheme(name) {
   const want = THEME_ALIAS[name] || name;
-  const t = THEMES.includes(want) ? want : "dark";
+  const choice = want === "auto" || THEMES.includes(want) ? want : "dark";
+  const t = resolveTheme(choice);
   document.documentElement.setAttribute("data-theme", t);
-  try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+  document.documentElement.setAttribute("data-theme-choice", choice);
+  try { localStorage.setItem(THEME_KEY, choice); } catch (_) {}
   markThemeButtons();
 }
 
@@ -1567,8 +1577,13 @@ function currentTheme() {
   return document.documentElement.getAttribute("data-theme") || "dark";
 }
 
+// 用户选的那一项（可能是 auto），用来给按钮打选中态和判断要不要跟随系统变化。
+function currentThemeChoice() {
+  return document.documentElement.getAttribute("data-theme-choice") || currentTheme();
+}
+
 function markThemeButtons() {
-  const cur = currentTheme();
+  const cur = currentThemeChoice();
   for (const b of document.querySelectorAll(".themeopt")) {
     b.classList.toggle("active", b.dataset.theme === cur);
   }
@@ -1578,6 +1593,12 @@ function initTheme() {
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
   applyTheme(saved || "dark");
+}
+
+if (sysDark) {
+  const onSysChange = () => { if (currentThemeChoice() === "auto") applyTheme("auto"); };
+  if (sysDark.addEventListener) sysDark.addEventListener("change", onSysChange);
+  else if (sysDark.addListener) sysDark.addListener(onSysChange);
 }
 
 for (const b of document.querySelectorAll(".themeopt")) {

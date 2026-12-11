@@ -1011,7 +1011,7 @@ fn strip_tags(s: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&nbsp;", " ")
+    crate::parser::unescape_html(&out)
 }
 
 pub async fn plan() -> Result<Cached<Plan>, String> {

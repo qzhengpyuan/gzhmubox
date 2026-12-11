@@ -407,7 +407,8 @@ impl App {
                 .flatten();
             if let Some(b) = existing {
                 if !b.trim().is_empty() {
-                    return Ok(b);
+                    // 旧版本入库时没解实体，库里的正文可能还留着 &nbsp;，显示前统一解一次。
+                    return Ok(crate::parser::unescape_html(&b));
                 }
             }
         }
@@ -708,6 +709,24 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert!(got[0].snip.contains("目标词"));
         assert!(app.query("", 0, "目标词", 10, "title").unwrap().is_empty());
+        drop(app);
+        std::fs::remove_dir_all(home).ok();
+    }
+
+    #[test]
+    fn body_decodes_legacy_entities() {
+        let home = temp_home("body-entities");
+        let app = App::new(home.clone()).unwrap();
+        {
+            let store = app.store.lock().unwrap();
+            insert(&store, "https://a/1", "a", "通知", "2026-12-01", "2026-12-01T00:00:00");
+            store
+                .save_bodies(&[("https://a/1".into(), "正文&nbsp;A&amp;B&nbsp;结束".into())])
+                .unwrap();
+        }
+        let text = app.body("https://a/1").unwrap();
+        assert!(!text.contains("&nbsp;") && !text.contains("&amp;"), "got: {text}");
+        assert!(text.contains("A&B"), "got: {text}");
         drop(app);
         std::fs::remove_dir_all(home).ok();
     }
