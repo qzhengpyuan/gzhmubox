@@ -574,6 +574,112 @@
           "JSON.stringify({sso:document.getElementById('sso-card').className,ssoHidden:document.getElementById('sso-form').hidden,ssoNote:document.getElementById('sso-msg2').textContent,net:document.getElementById('net-login-card').className,netHidden:document.getElementById('net-login-form').hidden,netNote:document.getElementById('net-login-note').textContent,cred:(document.getElementById('cred-group')||{}).className,credNote:(document.getElementById('cred-note')||{}).textContent})"
         ]
       ]
+    },
+    {
+      "name": "pw-desktop",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          1000
+        ],
+        [
+          "click",
+          "#sso-card .fold-head"
+        ],
+        [
+          "wait",
+          400
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const i=document.getElementById('sso-password'),b=i.closest('.pwwrap').querySelector('.pw-toggle');return {type:i.type,pressed:b.getAttribute('aria-pressed'),iconLen:(b.querySelector('path')||{getAttribute:()=>''}).getAttribute('d').length,inputW:Math.round(i.getBoundingClientRect().width),wrapW:Math.round(i.closest('.pwwrap').getBoundingClientRect().width)};})())"
+        ],
+        [
+          "eval",
+          "document.querySelector('#sso-password').closest('.pwwrap').querySelector('.pw-toggle').click()"
+        ],
+        [
+          "wait",
+          250
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const i=document.getElementById('sso-password'),b=i.closest('.pwwrap').querySelector('.pw-toggle');return {type:i.type,pressed:b.getAttribute('aria-pressed'),iconLen:(b.querySelector('path')||{getAttribute:()=>''}).getAttribute('d').length,inputW:Math.round(i.getBoundingClientRect().width),wrapW:Math.round(i.closest('.pwwrap').getBoundingClientRect().width)};})())"
+        ],
+        [
+          "click",
+          "#sso-card .fold-head"
+        ],
+        [
+          "wait",
+          300
+        ],
+        [
+          "click",
+          ".sb-item[data-sec=\"net\"]"
+        ],
+        [
+          "wait",
+          1500
+        ],
+        [
+          "click",
+          "#net-login-card .fold-head"
+        ],
+        [
+          "wait",
+          400
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const i=document.getElementById('net-password'),w=i.closest('.pwwrap'),l=w.closest('label');return {type:i.type,inputW:Math.round(i.getBoundingClientRect().width),wrapW:Math.round(w.getBoundingClientRect().width),labelW:Math.round(l.getBoundingClientRect().width),display:getComputedStyle(w).display};})())"
+        ],
+        [
+          "eval",
+          "document.getElementById('net-password').closest('.pwwrap').querySelector('.pw-toggle').click()"
+        ],
+        [
+          "wait",
+          200
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const i=document.getElementById('net-password'),w=i.closest('.pwwrap'),l=w.closest('label');return {type:i.type,inputW:Math.round(i.getBoundingClientRect().width),wrapW:Math.round(w.getBoundingClientRect().width),labelW:Math.round(l.getBoundingClientRect().width),display:getComputedStyle(w).display};})())"
+        ]
+      ]
+    },
+    {
+      "name": "pw-phone",
+      "width": 390,
+      "height": 844,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"svc\"]"
+        ],
+        [
+          "wait",
+          1000
+        ],
+        [
+          "click",
+          "#sso-card .fold-head"
+        ],
+        [
+          "wait",
+          400
+        ],
+        [
+          "evalq",
+          "JSON.stringify((()=>{const i=document.getElementById('sso-password'),w=i.closest('.pwwrap');return {inputW:Math.round(i.getBoundingClientRect().width),wrapW:Math.round(w.getBoundingClientRect().width),parentW:Math.round(w.parentElement.getBoundingClientRect().width),scrollW:document.documentElement.scrollWidth,innerW:window.innerWidth};})())"
+        ]
+      ]
     }
   ]
 }

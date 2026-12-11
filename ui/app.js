@@ -636,6 +636,40 @@ function foldSetup(id, open) {
   return api;
 }
 
+
+// ---------- 密码框的明文开关 ----------
+const PW_EYE = '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M480.12-330q70.88 0 120.38-49.62t49.5-120.5q0-70.88-49.62-120.38T479.88-670Q409-670 359.5-620.38T310-499.88q0 70.88 49.62 120.38t120.5 49.5Zm-.36-58q-46.76 0-79.26-32.74-32.5-32.73-32.5-79.5 0-46.76 32.74-79.26 32.73-32.5 79.5-32.5 46.76 0 79.26 32.74 32.5 32.73 32.5 79.5 0 46.76-32.74 79.26-32.73 32.5-79.5 32.5Zm.24 188q-146 0-264-83T40-500q58-134 176-217t264-83q146 0 264 83t176 217q-58 134-176 217t-264 83Zm0-300Zm-.17 240Q601-260 702.5-325.5 804-391 857-500q-53-109-154.33-174.5Q601.34-740 480.17-740T257.5-674.5Q156-609 102-500q54 109 155.33 174.5Q358.66-260 479.83-260Z"/></svg>';
+const PW_EYE_OFF = '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="m629-419-44-44q26-71-27-118t-115-24l-44-44q17-11 38-16t43-5q71 0 120.5 49.5T650-500q0 22-5.5 43.5T629-419Zm129 129-40-40q49-36 85.5-80.5T857-500q-50-111-150-175.5T490-740q-42 0-86 8t-69 19l-46-47q35-16 89.5-28T485-800q143 0 261.5 81.5T920-500q-26 64-67 117t-95 93Zm58 226L648-229q-35 14-79 21.5t-89 7.5q-146 0-265-81.5T40-500q20-52 55.5-101.5T182-696L56-822l42-43 757 757-39 44ZM223-654q-37 27-71.5 71T102-500q51 111 153.5 175.5T488-260q33 0 65-4t48-12l-64-64q-11 5-27 7.5t-30 2.5q-70 0-120-49t-50-121q0-15 2.5-30t7.5-27l-97-97Zm305 142Zm-116 58Z"/></svg>';
+function initPasswordToggles() {
+  for (const inp of document.querySelectorAll('input[type="password"]')) {
+    if (inp.parentElement && inp.parentElement.classList.contains("pwwrap")) continue;
+    const wrap = document.createElement("span");
+    wrap.className = "pwwrap";
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pw-toggle";
+    btn.setAttribute("aria-label", "显示密码");
+    btn.setAttribute("aria-pressed", "false");
+    btn.innerHTML = PW_EYE;
+    wrap.appendChild(btn);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.setAttribute("aria-pressed", show ? "true" : "false");
+      btn.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+      btn.innerHTML = show ? PW_EYE_OFF : PW_EYE;
+      inp.focus();
+      const n = inp.value.length;
+      try { inp.setSelectionRange(n, n); } catch (_) {}
+    });
+  }
+}
+initPasswordToggles();
+
 // ---------- 设置页：已保存的账号 ----------
 let credFoldSaved = null;
 async function credRender() {

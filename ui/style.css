@@ -644,6 +644,21 @@ tr:hover .bodymark.none { opacity: .9; }
 .fold-body.form, .fold-body.ssoform { margin-top: 0; }
 .fold.collapsed .fold-body { display: none; }
 
+/* 密码框：右侧明文开关 */
+.pwwrap { position: relative; display: inline-flex; align-items: center; }
+.pwwrap > input { padding-right: 38px; }
+.ssoform .pwwrap { display: block; }
+.ssoform .pwwrap > input { width: 100%; }
+.pw-toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; min-width: 28px; padding: 0;
+  border: 0; border-radius: var(--md-shape-full); background: transparent;
+  color: var(--md-on-surface-variant);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pw-toggle:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.pw-toggle svg { width: 18px; height: 18px; fill: currentColor; }
+
 .hint { color: var(--md-on-surface-variant); font-size: 12px; line-height: 1.7; margin: 8px 0 0; }
 .hint code { color: var(--md-primary); }
 
@@ -1309,6 +1324,10 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   .fold-head, .fold-head span, .fold-head svg { touch-action: manipulation; }
   .fold-body { padding: 0 14px 14px; }
   .setgroup.fold .fold-body { padding: 0 16px 16px; }
+  .form > .pwwrap, .accform > .pwwrap { width: 100%; }
+  .form > .pwwrap > input, .accform > .pwwrap > input { width: 100%; height: 46px; }
+  .pw-toggle { width: 30px; height: 30px; min-width: 30px; right: 3px; }
+  .pwwrap > input { padding-right: 42px; }
   .cardline { flex-wrap: wrap; gap: 6px; }
   .cardline.sp { align-items: flex-start; }
   .todaygrid, .homegrid { grid-template-columns: 1fr !important; }
