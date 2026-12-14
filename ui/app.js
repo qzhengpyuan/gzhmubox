@@ -5146,7 +5146,7 @@ function accToggleDate(selId, dateId) {
 }
 
 function initAcc() {
-  if (!$("sec-acc")) return;
+  if (!$("btn-acc-login")) return;
 
   accBuildYears();
   accBuildQuestions();

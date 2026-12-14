@@ -846,6 +846,42 @@
           "JSON.stringify([\"q\",\"scope\",\"days\",\"site\"].map(function(id){var e=document.getElementById(id);var r=e.getBoundingClientRect();var s=getComputedStyle(e);return [id,Math.round(r.height),Math.round(r.width),s.paddingLeft,s.fontSize];}))"
         ]
       ]
+    },
+    {
+      "name": "m-acc-login-check",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"net\"]"
+        ],
+        [
+          "wait",
+          800
+        ],
+        [
+          "click",
+          "[data-atab=\"overview\"]"
+        ],
+        [
+          "wait",
+          1000
+        ],
+        [
+          "eval",
+          "document.getElementById('acc-account').value='';document.getElementById('acc-password').value='';document.getElementById('btn-acc-login').click()"
+        ],
+        [
+          "wait",
+          300
+        ],
+        [
+          "evalq",
+          "JSON.stringify({msg:document.getElementById('acc-login-msg').textContent, cap:!!document.getElementById('acc-capimg').getAttribute('src')})"
+        ]
+      ]
     }
   ]
 }
