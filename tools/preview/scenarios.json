@@ -882,6 +882,53 @@
           "JSON.stringify({msg:document.getElementById('acc-login-msg').textContent, cap:!!document.getElementById('acc-capimg').getAttribute('src')})"
         ]
       ]
+    },
+    {
+      "name": "d-msg-detail",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ],
+        [
+          "click",
+          "#rows tr"
+        ],
+        [
+          "wait",
+          1200
+        ]
+      ]
+    },
+    {
+      "name": "m-msg-detail",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          700
+        ],
+        [
+          "click",
+          "#rows tr"
+        ],
+        [
+          "wait",
+          1200
+        ]
+      ]
     }
   ]
 }

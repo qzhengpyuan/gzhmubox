@@ -156,6 +156,7 @@
       </div>
     </section>
     <!-- ========== 消息 ========== -->
+    <div class="msgpane" id="msgpane">
     <section class="sec" id="sec-msg">
       <header class="msghead">
         <nav class="views">
@@ -194,9 +195,10 @@
       </main>
     </section>
 
-    <!-- ========== 正文详情面板（只在消息区出现） ========== -->
+    <!-- 正文：桌面是列表右侧的栏，手机是整页 -->
     <section class="detail" id="detail" hidden>
       <div class="dhead">
+        <button id="btn-back-detail" class="dback" title="返回消息列表">返回</button>
         <div class="dtitle" id="d-title"></div>
         <div class="dacts">
           <button id="btn-open-web">浏览器打开</button>
@@ -211,6 +213,7 @@
         <div class="dattach-list" id="d-attach-list"></div>
       </div>
     </section>
+    </div>
 
     <!-- ========== 服务（教务） ========== -->
     <section class="sec" id="sec-svc" hidden>

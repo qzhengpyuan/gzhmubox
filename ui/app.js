@@ -47,6 +47,8 @@ const el = {
   progress: $("progress"), bar: $("bar"),
   bWatch: $("b-watch"),
   btnCloseDetail: $("btn-close-detail"),
+  btnBackDetail: $("btn-back-detail"),
+  msgpane: $("msgpane"),
   dAttach: $("d-attach"),
   dAttachList: $("d-attach-list"),
   btnOpenWeb: $("btn-open-web"),
@@ -291,17 +293,10 @@ function render() {
     tr.dataset.url = it.url;
     tr.dataset.title = it.title;
     tr.innerHTML = cols.map((n) => cell[n](it)).join("");
-    tr.addEventListener("click", () => {
-      // 手机上没有双击习惯：单击直接看正文；桌面仍保留单击选中、双击打开。
-      if (window.matchMedia("(max-width: 760px)").matches) { showDetail(it); return; }
-      el.rows.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel"));
-      tr.classList.add("sel");
-      state.selUrl = it.url;
-    });
-    tr.addEventListener("dblclick", (e) => {
-      if (window.matchMedia("(max-width: 760px)").matches) return;
-      if (e.ctrlKey || e.metaKey) openInBrowser(it.url);
-      else showDetail(it);
+    // 单击就打开正文：桌面出右侧栏，手机出整页。按住 Ctrl/Cmd 点仍交给浏览器。
+    tr.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey) { openInBrowser(it.url); return; }
+      showDetail(it);
     });
     tr.addEventListener("contextmenu", (e) => {
       e.preventDefault();
@@ -1478,6 +1473,7 @@ function setSection(name) {
     b.classList.toggle("active", b.dataset.sec === name);
   }
   el.secHome.hidden = name !== "home";
+  el.msgpane.hidden = name !== "msg";
   el.secMsg.hidden = name !== "msg";
   el.secSvc.hidden = name !== "svc";
   el.secCard.hidden = name !== "card";
@@ -1670,6 +1666,7 @@ el.days.addEventListener("change", loadTab);
 el.site.addEventListener("change", loadTab);
 
 el.btnCloseDetail.addEventListener("click", closeDetail);
+if (el.btnBackDetail) el.btnBackDetail.addEventListener("click", closeDetail);
 el.btnOpenWeb.addEventListener("click", () => {
   if (state.detailUrl) openInBrowser(state.detailUrl);
 });
