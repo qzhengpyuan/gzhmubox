@@ -221,9 +221,9 @@ pub async fn login(account: &str, password: &str, captcha: &str) -> Result<(), S
 
 /// 成绩（全部学期）。
 async fn grades_live() -> Result<Vec<Grade>, String> {
-    let (st, body) = grades_post().await?;
+    let (st, body, remote, server) = grades_post().await?;
     if st != 200 {
-        return Err(grades_http_error(st, &body));
+        return Err(grades_http_error(st, &body, &remote, &server));
     }
     let list = parse_grades(&body);
     if list.is_empty() && body.contains("cas/login") {
@@ -236,7 +236,7 @@ async fn grades_live() -> Result<Vec<Grade>, String> {
 ///
 /// 这条接口在校内直连和校外 WebVPN 下都可能先被甩到登录页。一次重试能覆盖
 /// 「TGC 还在、服务票过期」的情况；仍不行就把状态码交回去，由界面给出可操作提示。
-async fn grades_post() -> Result<(u16, String), String> {
+async fn grades_post() -> Result<(u16, String, String, String), String> {
     let form = || {
         vec![
             ("kksj", String::new()),
@@ -246,16 +246,16 @@ async fn grades_post() -> Result<(u16, String), String> {
             ("xsfs", "all".into()),
         ]
     };
-    let first = crate::sso::post_form_follow(&format!("{BASE}/kscj/cjcx_list"), form()).await?;
+    let first = crate::sso::post_form_follow_hop(&format!("{BASE}/kscj/cjcx_list"), form()).await?;
     if !(300..400).contains(&first.0) {
         return Ok(first);
     }
     let _ = crate::sso::establish_service(SERVICE).await;
-    crate::sso::post_form_follow(&format!("{BASE}/kscj/cjcx_list"), form()).await
+    crate::sso::post_form_follow_hop(&format!("{BASE}/kscj/cjcx_list"), form()).await
 }
 
 /// 把成绩接口的非 200 变成用户能照做的提示，不再只报一个 HTTP 302。
-fn grades_http_error(st: u16, body: &str) -> String {
+fn grades_http_error(st: u16, body: &str, remote: &str, server: &str) -> String {
     if body.contains("cas/login") || body.contains("统一身份认证") {
         return "成绩接口跳到统一身份认证：会话已过期，请重新登录".into();
     }
@@ -269,8 +269,14 @@ fn grades_http_error(st: u16, body: &str) -> String {
     // 带一行现场：校园网直连还是校外 WebVPN、响应开头是什么。只截短片段，便于截图反馈。
     let route = if crate::sso::campus_direct() { "校内直连" } else { "校外 WebVPN" };
     let snip: String = body.chars().filter(|c| !c.is_whitespace()).take(90).collect();
+    let where_ = match (remote.is_empty(), server.is_empty()) {
+        (false, false) => format!("目标 {remote}，Server {server}"),
+        (false, true) => format!("目标 {remote}"),
+        (true, false) => format!("Server {server}"),
+        (true, true) => String::new(),
+    };
     let tail = if snip.is_empty() { String::new() } else { format!("；响应开头：{snip}") };
-    format!("成绩接口返回 HTTP {st}（{route}，会话失效或接口改版，先退出重登再试）{tail}")
+    format!("成绩接口返回 HTTP {st}（{route}；{where_}，会话失效或接口改版，先退出重登再试）{tail}")
 }
 
 /// 汇总数字：门数、学分、平均学分绩点、平均成绩。

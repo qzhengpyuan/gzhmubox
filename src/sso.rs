@@ -83,6 +83,10 @@ struct Hop {
     status: u16,
     location: Option<String>,
     body: String,
+    /// 实际连到的地址（宿主机:端口）；走代理/VPN 时能看出请求到底去了哪。
+    remote: String,
+    /// 响应头里的 Server，出问题时用来分辨是学校服务器还是中间层。
+    server: String,
 }
 
 async fn go(method: reqwest::Method, url: &str, form: Option<Vec<(&str, String)>>) -> Result<Hop, String> {
@@ -140,8 +144,15 @@ async fn go_inner(
         .and_then(|v| v.to_str().ok())
         // 这里就换成绝对地址并走同一条路由：调用方拿到的 Location 一定是「下一跳该发去的地方」。
         .map(|s| if route_it { route(&absolute(&target, s)) } else { absolute(&target, s) });
+    let remote = resp.remote_addr().map(|a| a.to_string()).unwrap_or_default();
+    let server = resp
+        .headers()
+        .get(reqwest::header::SERVER)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
     let body = resp.text().await.unwrap_or_default();
-    Ok(Hop { status, location, body })
+    Ok(Hop { status, location, body, remote, server })
 }
 
 fn origin(url: &str) -> String {
@@ -675,6 +686,15 @@ pub async fn post_form_with_headers(
 /// 同上，但跟着 POST 的 3xx 走。教务的查询接口在部分账号/会话下会
 /// 先 302 到结果页，不跟就只能看到 “HTTP 302”。最多跟 4 跳，最终仍 3xx 就原样返回。
 pub async fn post_form_follow(url: &str, form: Vec<(&str, String)>) -> Result<(u16, String), String> {
+    let (st, body, _, _) = post_form_follow_hop(url, form).await?;
+    Ok((st, body))
+}
+
+/// 同 `post_form_follow`，额外带回实际连接的地址与 Server 头，排障用。
+pub async fn post_form_follow_hop(
+    url: &str,
+    form: Vec<(&str, String)>,
+) -> Result<(u16, String, String, String), String> {
     let retry = form.clone();
     let mut hop = go(reqwest::Method::POST, url, Some(form)).await?;
     // 校外 WebVPN 的 wengine 票过期时，POST 会被甩回 webvpn/login。
@@ -691,24 +711,24 @@ pub async fn post_form_follow(url: &str, form: Vec<(&str, String)>) -> Result<(u
         hop = go(reqwest::Method::POST, url, Some(retry)).await?;
     }
     if !(300..400).contains(&hop.status) {
-        return Ok((hop.status, hop.body));
+        return Ok((hop.status, hop.body, hop.remote, hop.server));
     }
     let mut cur = absolve(url, hop.location.as_deref().unwrap_or_default());
     if cur.is_empty() {
-        return Ok((hop.status, hop.body));
+        return Ok((hop.status, hop.body, hop.remote, hop.server));
     }
     for _ in 0..4 {
         let h = go(reqwest::Method::GET, &cur, None).await?;
         if (300..400).contains(&h.status) {
             match h.location.clone() {
                 Some(next) if !next.is_empty() => cur = absolve(&cur, &next),
-                _ => return Ok((h.status, h.body)),
+                _ => return Ok((h.status, h.body, h.remote, h.server)),
             }
         } else {
-            return Ok((h.status, h.body));
+            return Ok((h.status, h.body, h.remote, h.server));
         }
     }
-    Ok((hop.status, hop.body))
+    Ok((hop.status, hop.body, hop.remote, hop.server))
 }
 
 fn absolve(base: &str, loc: &str) -> String {
