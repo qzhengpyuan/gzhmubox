@@ -3849,7 +3849,10 @@ async function netCheck() {
   NET.dot.className = "dot " + (d.online ? "ok" : "warn");
   stampNow("net-stamp");
   if (d.online) {
-    NET.state.textContent = `已联网${d.account ? " · " + d.account : ""}${d.ip ? " · " + d.ip : ""}`;
+    // 窄屏顶部栏放不下账号+IP，只留账号，IP 交给悬停提示
+    const narrow = window.matchMedia("(max-width: 760px)").matches;
+    NET.state.textContent = `已联网${d.account ? " · " + d.account : ""}${!narrow && d.ip ? " · " + d.ip : ""}`;
+    NET.state.title = d.ip ? "本机 " + d.ip : "";
   } else {
     // 三态：不在校园网 / 在校园网未认证 / 其它（网关异常）
     NET.state.textContent = d.message || "未联网或未登录校园网";
