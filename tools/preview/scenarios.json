@@ -929,6 +929,84 @@
           1200
         ]
       ]
+    },
+    {
+      "name": "d-msg-detail-toggle",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          600
+        ],
+        [
+          "click",
+          "#rows tr"
+        ],
+        [
+          "wait",
+          900
+        ],
+        [
+          "evalq",
+          "({open:!document.getElementById(\"detail\").hidden, dir:document.getElementById(\"detail\").getBoundingClientRect().width})"
+        ],
+        [
+          "click",
+          "#rows tr"
+        ],
+        [
+          "wait",
+          400
+        ],
+        [
+          "evalq",
+          "({open:!document.getElementById(\"detail\").hidden})"
+        ]
+      ]
+    },
+    {
+      "name": "d-msg-detail-blank",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          ".sb-item[data-sec=\"msg\"]"
+        ],
+        [
+          "wait",
+          600
+        ],
+        [
+          "click",
+          "#rows tr"
+        ],
+        [
+          "wait",
+          900
+        ],
+        [
+          "evalq",
+          "({open:!document.getElementById(\"detail\").hidden})"
+        ],
+        [
+          "eval",
+          "document.querySelector('#sec-msg .lists').click()"
+        ],
+        [
+          "wait",
+          400
+        ],
+        [
+          "evalq",
+          "({open:!document.getElementById(\"detail\").hidden})"
+        ]
+      ]
     }
   ]
 }

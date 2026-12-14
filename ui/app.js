@@ -293,9 +293,11 @@ function render() {
     tr.dataset.url = it.url;
     tr.dataset.title = it.title;
     tr.innerHTML = cols.map((n) => cell[n](it)).join("");
-    // 单击就打开正文：桌面出右侧栏，手机出整页。按住 Ctrl/Cmd 点仍交给浏览器。
+    // 单击就打开正文：桌面出右侧栏，手机出整页。按住 Ctrl/Cmd 点仍交给浏览器；
+    // 再点同一条收起，跟常见的侧栏详情一个手感。
     tr.addEventListener("click", (e) => {
       if (e.ctrlKey || e.metaKey) { openInBrowser(it.url); return; }
+      if (!el.detail.hidden && state.detailUrl === it.url) { closeDetail(); return; }
       showDetail(it);
     });
     tr.addEventListener("contextmenu", (e) => {
@@ -1666,6 +1668,13 @@ el.days.addEventListener("change", loadTab);
 el.site.addEventListener("change", loadTab);
 
 el.btnCloseDetail.addEventListener("click", closeDetail);
+// 点列表的空白处也收起右侧详情；点表头或行不动（行有自己的开关逻辑）。
+const msgLists = document.querySelector("#sec-msg .lists");
+if (msgLists) msgLists.addEventListener("click", (e) => {
+  if (el.detail.hidden) return;
+  if (e.target.closest("tr") || e.target.closest("thead")) return;
+  closeDetail();
+});
 if (el.btnBackDetail) el.btnBackDetail.addEventListener("click", closeDetail);
 el.btnOpenWeb.addEventListener("click", () => {
   if (state.detailUrl) openInBrowser(state.detailUrl);
