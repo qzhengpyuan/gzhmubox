@@ -1678,6 +1678,11 @@ function envRender(d) {
   const channel = CHANNEL_LABEL[d.channel] || d.channel || "-";
   const route = ROUTE_LABEL[d.channel_resolved] || d.channel_resolved || "";
   const platform = [d.platform, d.arch].filter(Boolean).join(" ") + (d.android ? " Android" : "");
+  // Android 上系统不让打开应用私有目录，两个「打开目录」按钮留在这里只会报错，直接收起来。
+  const openLog = $("btn-log-open");
+  if (openLog) openLog.hidden = !!d.android;
+  const openData = $("btn-open-data");
+  if (openData) openData.hidden = !!d.android;
   infoRows(box, [
     ["版本", d.version || "-"],
     ["平台", platform || "-"],
@@ -1745,7 +1750,8 @@ async function logExport() {
   if (!r.ok) { setMsg("log-meta", r.error || "导出日志失败", true); return; }
   const d = r.data || {};
   const size = d.bytes ? "，" + fmtBytes(d.bytes) : "";
-  setMsg("log-meta", `已导出 ${d.lines || 0} 行${size}，路径 ${d.path || ""}`, false);
+  const tail = DIAG.info && DIAG.info.android ? "（导出后可直接用「复制」发出去）" : "";
+  setMsg("log-meta", `已导出 ${d.lines || 0} 行${size}，路径 ${d.path || ""}${tail}`, false);
 }
 
 async function logClear() {
