@@ -840,25 +840,30 @@ pub async fn exams(term: Option<String>) -> Result<Cached<ExamSheet>, String> {
             write_cache("exams", &key, &Cached { data: sheet.clone(), cached: false, cached_at: stamp.clone(), v: CACHE_VERSION });
             Ok(Cached { data: sheet, cached: false, cached_at: stamp, v: CACHE_VERSION })
         }
-        Ok(sheet) => match exams_cache(&want).or_else(exams_latest) {
+        Ok(sheet) => match fallback_exams_cache(&want) {
             Some(c) => Ok(c),
             None => Ok(Cached { data: sheet, cached: false, cached_at: now_stamp(), v: CACHE_VERSION }),
         },
-        Err(e) => match exams_cache(&want).or_else(exams_latest) {
+        Err(e) => match fallback_exams_cache(&want) {
             Some(c) => Ok(c),
             None => Err(e),
         },
     }
 }
 
-/// 读某学期的考试缓存；term 为空时扫一遍取最新那份。
+/// 读某学期的考试缓存。指定学期只认这一份，不能退到别的学期：
+/// 退到最新那份会让「换学期」看到同一张表，学期标签还写着新选的那个。
 fn exams_cache(term: &str) -> Option<Cached<ExamSheet>> {
-    if !term.is_empty() {
-        if let Some(c) = read_cached::<ExamSheet>("exams", term) {
-            return Some(cached_of(c.data, c.cached_at));
-        }
+    if term.is_empty() {
+        return exams_latest();
     }
-    exams_latest()
+    read_cached::<ExamSheet>("exams", term).map(|c| cached_of(c.data, c.cached_at))
+}
+
+/// 读失败时的兜底：没指定学期才允许拿最新一份顶上（学校维护时至少还有数），
+/// 指定了学期就只认这个学期的缓存，绝不拿别的学期冒充。
+fn fallback_exams_cache(term: &str) -> Option<Cached<ExamSheet>> {
+    if term.is_empty() { exams_latest() } else { exams_cache(term) }
 }
 
 fn exams_latest() -> Option<Cached<ExamSheet>> {
@@ -2560,6 +2565,12 @@ mod theory_tests {
         write_cache("exams", "2025-2026-1", &Cached { data: ExamSheet::default(), cached: false, cached_at: "11-01 09:00".into(), v: CACHE_VERSION });
         write_cache("exams", "2026-2027-1", &Cached { data: ExamSheet::default(), cached: false, cached_at: "12-02 09:00".into(), v: CACHE_VERSION });
         assert_eq!(exams_latest().unwrap().cached_at, "12-02 09:00");
+        // 指定学期只认自己那份：没有就是没有，不能拿别的学期顶上，
+        // 否则界面上换了学期内容却不变。
+        assert_eq!(exams_cache("2025-2026-1").unwrap().cached_at, "11-01 09:00");
+        assert!(exams_cache("2099-2100-1").is_none());
+        assert!(fallback_exams_cache("2099-2100-1").is_none());
+        assert_eq!(exams_cache("").unwrap().cached_at, "12-02 09:00");
         let _ = std::fs::remove_dir_all(&d);
         unsafe { std::env::remove_var("GZHMUBOX_CONFIG_DIR") };
     }
