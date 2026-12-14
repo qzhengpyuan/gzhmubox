@@ -266,7 +266,11 @@ fn grades_http_error(st: u16, body: &str) -> String {
     if st == 404 && (body.contains("webvpn") || body.contains("wengine") || body.contains("wengine_vpn_ticket")) {
         return "成绩接口被 WebVPN 拦下（HTTP 404）：会话已过期，请重新登录".into();
     }
-    format!("成绩接口返回 HTTP {st}（会话失效或接口改版，先退出重登再试）")
+    // 带一行现场：校园网直连还是校外 WebVPN、响应开头是什么。只截短片段，便于截图反馈。
+    let route = if crate::sso::campus_direct() { "校内直连" } else { "校外 WebVPN" };
+    let snip: String = body.chars().filter(|c| !c.is_whitespace()).take(90).collect();
+    let tail = if snip.is_empty() { String::new() } else { format!("；响应开头：{snip}") };
+    format!("成绩接口返回 HTTP {st}（{route}，会话失效或接口改版，先退出重登再试）{tail}")
 }
 
 /// 汇总数字：门数、学分、平均学分绩点、平均成绩。
