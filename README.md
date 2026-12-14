@@ -74,10 +74,10 @@
 
 发布页提供以下安装包：
 
-- **Fedora / RHEL**：`sudo dnf install ./gzhmubox-0.3.1-1.x86_64.rpm`
-- **Debian / Ubuntu**：`sudo apt install ./gzhmubox_0.3.1_amd64.deb`
+- **Fedora / RHEL**：`sudo dnf install ./gzhmubox-0.3.2-1.x86_64.rpm`
+- **Debian / Ubuntu**：`sudo apt install ./gzhmubox_0.3.2_amd64.deb`
 - **通用 Linux**：下载 `.AppImage`，`chmod +x` 后直接运行；系统没有 FUSE 时加 `--appimage-extract-and-run`。
-- **Windows**：运行 `gzhmubox_0.3.1_x64-setup.exe` 安装，或直接运行免安装的 `gzhmubox.exe`。需要系统自带 WebView2（Windows 10/11 一般已有）。
+- **Windows**：运行 `gzhmubox_0.3.2_x64-setup.exe` 安装，或直接运行免安装的 `gzhmubox.exe`。需要系统自带 WebView2（Windows 10/11 一般已有）。
 - **Android**：安装 `app-universal-release.apk`，最低 Android 7.0。
 
 Windows 安装包没有购买代码签名证书，首次运行可能出现 SmartScreen 提示，选择「仍要运行」即可。
