@@ -942,19 +942,10 @@ fn write_portal_cred(c: &PortalCred) -> Result<(), String> {
 
 /// 这次登录走哪条路：在校内网就走直连，校外才走 WebVPN。
 ///
-/// 先看校园认证网关能不能到，而不是只看教务主页：手机连着校园 WiFi 但还没在门户认证时，
-/// 教务主页会返回认证页，`direct_reachable` 会误判成校外，于是整条登录被送去 WebVPN，
-/// 而校内访问 WebVPN 本身就会 483。网关可达就说明人在校内，直接走 CAS 直连。
-///
-/// 两个探测都放阻塞线程池里跑（2.5 秒上限），别卡住 async 运行时。
 async fn edu_direct() -> bool {
-    let campus = tauri::async_runtime::spawn_blocking(gzhmubox::net::inside_campus)
-        .await
-        .unwrap_or(false);
-    if campus {
-        return true;
-    }
-    tauri::async_runtime::spawn_blocking(gzhmubox::edu::direct_reachable)
+    // 判定只留一处（`sso::campus_direct`）：网关可达、或统一身份认证能直接打开，
+    // 都算校内。只看网关会被热点/宿舍有线口误判，校内走 WebVPN 必然 483。
+    tauri::async_runtime::spawn_blocking(gzhmubox::sso::campus_direct)
         .await
         .unwrap_or(false)
 }

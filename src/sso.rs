@@ -205,6 +205,31 @@ pub fn campus_direct() -> bool {
     direct_ok()
 }
 
+/// 统一身份认证能不能直接从本机打开：它是校内地址 10.168.198.124，
+/// 校外解析到同一个地址但连不上。认证网关不可达时（热点占用 192.168.12.0/24、
+/// 有线宿舍口、分流代理）靠它判断人在校园网，别把校内误判成校外去走 WebVPN。
+pub fn cas_direct() -> bool {
+    let Ok(c) = crate::http::blocking()
+        .timeout(std::time::Duration::from_millis(2500))
+        .no_proxy()
+        // 这套 CAS 对空 UA 直接回 500（curl 实测：不带 UA 500，带 UA 200）
+        .user_agent(UA)
+        .build()
+    else {
+        return false;
+    };
+    let Ok(r) = c.get(CAS_LOGIN).send() else {
+        return false;
+    };
+    r.status().as_u16() == 200
+        && r.text().map(|t| is_cas_login_page(&t)).unwrap_or(false)
+}
+
+/// 页面像不像 CAS 登录表单：WebVPN 的 483 空白页、教务的脚本跳转页都不算。
+fn is_cas_login_page(body: &str) -> bool {
+    body.contains("统一身份认证") && body.contains("captcha")
+}
+
 fn direct_ok() -> bool {
     let mut g = DIRECT_AT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, v)) = *g {
@@ -212,11 +237,12 @@ fn direct_ok() -> bool {
             return v;
         }
     }
-    // 校内（认证网关可达）一律直连：此时教务还没登录，direct_reachable() 会因为
-    // xsMain 被甩回认证页而返回 false，若拿它判定就会把刚拿到的 TGC 请求改走 WebVPN，
-    // 表现为「账号密码已通过，但教务会话没建立起来」。网关不可达时再退回直连探测，
-    // 覆盖有线宿舍口/分流代理等网关不可达但教务可达的情况。
-    let v = crate::net::inside_campus() || crate::edu::direct_reachable();
+    // 校内一律直连：此时教务还没登录，direct_reachable() 会因为 xsMain 被甩回
+    // 认证页而返回 false，若拿它判定就会把刚拿到的 TGC 请求改走 WebVPN，表现为
+    // 「账号密码已通过，但教务会话没建立起来」。网关不可达时先退到统一身份认证，
+    // 再退回教务主页探测：热点抢占 192.168.12.0/24、有线宿舍口、分流代理都会让
+    // 网关探测失败，但 CAS（10.168.198.124）在校内一直直连可达。
+    let v = crate::net::inside_campus() || cas_direct() || crate::edu::direct_reachable();
     *g = Some((std::time::Instant::now(), v));
     v
 }
@@ -861,5 +887,19 @@ mod route_tests {
         // 前缀伪装不算同一个站点
         assert!(vpn_target("https://jwgl.gzhmu.edu.cn.evil.com/jsxsd/").is_none());
         assert_eq!(host_of("https://jwgl.gzhmu.edu.cn:8443/a/b"), "jwgl.gzhmu.edu.cn");
+    }
+
+    #[test]
+    fn cas_page_is_recognized() {
+        // 校内 CAS 登录页：带标题文字与验证码
+        assert!(is_cas_login_page(
+            "<html><title>统一身份认证</title><img id=\"captcha\" src=\"/cas/captcha\"></html>"
+        ));
+        // WebVPN 在校内回的 483 空白页
+        assert!(!is_cas_login_page("<!DOCTYPE html><html lang=\"zh-CN\"><head>"));
+        // 教务未登录时回的脚本跳转页
+        assert!(!is_cas_login_page(
+            "<script>window.location.href='https://sso.gzhmu.edu.cn/cas/login?service=x'</script>"
+        ));
     }
 }

@@ -1255,7 +1255,8 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   .tb-actions { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
   .tb-actions .seacts { width: auto; margin-left: 0; justify-content: flex-end; }
   .tb-actions .seacts .stamp { display: none; }
-  .tb-actions .pill { max-width: 46vw; }
+  .tb-actions .pill { max-width: 46vw; min-width: 0; overflow: hidden; }
+  .tb-actions .pill .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tb-title { flex: 0 0 auto; max-width: 32vw; }
 
   .sec { flex: 1 1 auto; min-height: 0; }
@@ -1337,12 +1338,22 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   .form { gap: 8px; }
   .form label { flex-direction: column; align-items: stretch; width: 100%; gap: 4px; }
   .form label input, .form label select { width: 100%; height: 46px; }
+  .form label input[type=text], .form label input[type=password] { width: 100%; height: 46px; }
+  .form label .pwwrap { width: 100%; }
+  .form label .pwwrap > input { width: 100%; height: 46px; }
+  .form label input[type=checkbox], .form label input[type=radio] { width: 20px; height: 20px; }
+  .form label.cb { flex-direction: row; align-items: center; gap: 8px; }
   .form > input[type=text], .form > input[type=password] { width: 100%; height: 46px; }
   .form button { flex: 1 1 0; height: 40px; }
   .q, .row, .row2 { width: 100%; }
 
   .ssoform, .accform, .powercfg { display: flex; flex-direction: column; align-items: stretch; }
   .ssoform input, .accform input, .powercfg input, .powercfg select { width: 100%; height: 46px; }
+  .accform label, .accbar label { flex-direction: column; align-items: stretch; width: 100%; gap: 4px; }
+  .accform label.cb, .accbar label.cb { flex-direction: row; align-items: center; width: auto; }
+  .accform label .pwwrap { width: 100%; }
+  .accform input[type=text], .accform input[type=password], .accform input[type=date],
+  .accform label input[type=text], .accform label input[type=password], .accform label input[type=date] { width: 100%; height: 46px; }
   .ssoform .caprow, .accform .caprow { width: 100%; }
   .caprow img { height: 46px; }
 
