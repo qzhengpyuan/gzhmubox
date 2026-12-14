@@ -72,7 +72,7 @@
 
 ## 安装
 
-发布页提供以下安装包：
+最新发布版 **v0.3.2**（2026-12-15），发布页提供以下安装包：
 
 - **Fedora / RHEL**：`sudo dnf install ./gzhmubox-0.3.2-1.x86_64.rpm`
 - **Debian / Ubuntu**：`sudo apt install ./gzhmubox_0.3.2_amd64.deb`
