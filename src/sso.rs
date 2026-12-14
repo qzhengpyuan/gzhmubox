@@ -110,6 +110,8 @@ async fn go_inner(
     // 校外时把教务地址换成 WebVPN 加密地址；Location 也跟着换，否则 302 一出代理就断了。
     // CAS 自身走 go_direct，不能被换。
     let target = if route_it { route(url) } else { url.to_string() };
+    // 出错时日志里要能看到「打到哪、返回什么」，否则用户发来的日志只有一句失败。
+    let label = format!("{} {}", method.as_str(), target);
     let c = client()?;
     let mut req = c.request(method, &target);
     let jar = jar_header();
@@ -129,7 +131,10 @@ async fn go_inner(
             .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(body);
     }
-    let resp = req.send().await.map_err(|e| format!("请求失败：{e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::logs::warn("http", format!("{label} 请求失败：{e}"));
+        format!("请求失败：{e}")
+    })?;
     let status = resp.status().as_u16();
     absorb(
         resp.headers()
@@ -152,6 +157,12 @@ async fn go_inner(
         .unwrap_or("")
         .to_string();
     let body = resp.text().await.unwrap_or_default();
+    if status >= 400 {
+        crate::logs::warn(
+            "http",
+            format!("{label} -> {status} 实际 {remote} Server {server}"),
+        );
+    }
     Ok(Hop { status, location, body, remote, server })
 }
 
@@ -211,6 +222,12 @@ fn host_of(url: &str) -> &str {
 /// 直连可达性缓存：每个请求都探一次会把登录流程拖成十几秒，所以 60 秒内复用上一次结果。
 static DIRECT_AT: Mutex<Option<(std::time::Instant, bool)>> = Mutex::new(None);
 
+/// 切换通道后清掉探测缓存，否则最长 60 秒内仍按上一次的结果走。
+pub fn invalidate_direct_cache() {
+    let mut g = DIRECT_AT.lock().unwrap_or_else(|e| e.into_inner());
+    *g = None;
+}
+
 /// 现在能不能直接连教务站点（校内直连）。给别的模块判定用，60 秒内复用上次探测结果。
 pub fn campus_direct() -> bool {
     direct_ok()
@@ -242,6 +259,10 @@ fn is_cas_login_page(body: &str) -> bool {
 }
 
 fn direct_ok() -> bool {
+    let mode = crate::channel::mode();
+    if mode != crate::channel::AUTO {
+        return crate::channel::use_direct(&mode, true);
+    }
     let mut g = DIRECT_AT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, v)) = *g {
         if at.elapsed() < std::time::Duration::from_secs(60) {
@@ -260,10 +281,10 @@ fn direct_ok() -> bool {
 
 /// 这个地址该发去哪里：校内直连发原地址，校外发 WebVPN 加密地址。
 fn route(url: &str) -> String {
-    match vpn_target(url) {
-        Some(u) if !direct_ok() => u,
-        _ => url.to_string(),
-    }
+    let Some(vpn) = vpn_target(url) else {
+        return url.to_string();
+    };
+    crate::channel::resolve_route(&crate::channel::mode(), direct_ok(), url, Some(&vpn))
 }
 
 /// 登录第一阶段：取 `execution`、RSA 公钥、验证码图（base64，可直接塞进 `<img>`）。

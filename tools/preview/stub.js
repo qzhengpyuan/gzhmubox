@@ -34,13 +34,93 @@
     cmd_cred_list: { ok: true, data: [{ service: "edu", account: "202******8", saved: true }, { service: "net", account: "202******8", saved: true }] },
     cmd_edu_status: { ok: true, data: { session: true, cookie: true, mode: "direct" } },
     cmd_net_status: { ok: true, data: { online: true, ip: "10.20.33.88", ssid: "GZHMU-Dorm", balance: 23.4 } },
-    cmd_watched: { ok: true, data: rows.slice(0, 8) }
+    cmd_watched: { ok: true, data: rows.slice(0, 8) },
+    cmd_app_info: {
+      ok: true,
+      data: {
+        version: "0.3.1",
+        tauri: "2.12.5",
+        platform: "linux",
+        arch: "x86_64",
+        android: false,
+        channel: "auto",
+        channel_resolved: "direct",
+        data_dir: "/home/demo/.config/gzhmubox",
+        log_dir: "/home/demo/.config/gzhmubox/logs",
+        db_bytes: 5013504,
+        cache_files: 16,
+        cache_bytes: 162000,
+        build_time: "2026-12-15 01:20"
+      }
+    },
+    cmd_log_tail: {
+      ok: true,
+      data: {
+        lines: [
+          "2026-12-15 01:18:02 I 启动 gzhmubox 0.3.1 linux x86_64 数据目录 /home/demo/.config/gzhmubox 通道 auto",
+          "2026-12-15 01:18:05 I edu 成绩请求 term=2026-2027-1 38ms ok",
+          "2026-12-15 01:19:12 W sso 直连探测超时，本次改走 WebVPN",
+          "2026-12-15 01:19:41 I edu 课表请求 term=2026-2027-1 124ms ok",
+          "2026-12-15 01:20:03 I cmd_log_tail 读取 200 行 1ms ok"
+        ],
+        total: 240,
+        file: "/home/demo/.config/gzhmubox/logs/app-2026-12-15.log"
+      }
+    },
+    cmd_log_export: {
+      ok: true,
+      data: { path: "/home/demo/.config/gzhmubox/logs/export-20261215-012203.txt", bytes: 18240, lines: 240 }
+    },
+    cmd_log_clear: { ok: true, data: null },
+    cmd_cache_stats: {
+      ok: true,
+      data: {
+        total_bytes: 5175504,
+        cache_bytes: 162000,
+        db_bytes: 5013504,
+        files: 16,
+        items: [
+          { name: "cache-grades-all.json", bytes: 42112 },
+          { name: "cache-exam-2026-1.json", bytes: 33680 },
+          { name: "cache-schedule-2026-1.json", bytes: 21480 }
+        ]
+      }
+    },
+    cmd_cache_clear: {
+      ok: true,
+      data: { total_bytes: 5013504, cache_bytes: 0, db_bytes: 5013504, files: 0, items: [] }
+    },
+    cmd_check_update: {
+      ok: true,
+      data: {
+        current: "0.3.1",
+        latest: "0.4.0",
+        has_update: true,
+        tag: "v0.4.0",
+        name: "v0.4.0",
+        page_url: "https://github.com/qzhengpyuan/gzhmubox/releases/tag/v0.4.0",
+        notes: "1. 设置页新增日志、环境、数据、更新、通道、关于\n2. 日志可复制与导出，排查问题时直接贴给 agent",
+        published_at: "2026-12-14T10:00:00Z"
+      }
+    },
+    cmd_channel_mode_get: { ok: true, data: "auto" }
   };
   for (const [k, v] of Object.entries(window.__M3_DEMO__ || {})) data[k] = v;
   // 场景中途换一份返回（例如把会话改成未登录），invoke 每次都查 data，改完立刻生效
   window.__M3_SET__ = (k, v) => { data[k] = v; };
+  // 通道切换要回显用户选的那一项，桩里按参数改一份返回值；其余命令仍按 key 取数据。
+  const reply = (cmd, args) => {
+    if (cmd === "cmd_channel_mode_set") {
+      const m = String((args && args.mode) || "auto");
+      if (!["auto", "direct", "vpn"].includes(m)) return { ok: false, error: "通道取值不对：" + m };
+      data.cmd_channel_mode_get = m;
+      data.cmd_app_info = { ...data.cmd_app_info, channel: m, channel_resolved: m === "vpn" ? "vpn" : "direct" };
+      return { ok: true, data: m };
+    }
+    return data[cmd] === undefined ? { ok: false, error: "演示数据未提供", data: [] } : data[cmd];
+  };
   window.__TAURI__ = {
-    core: { invoke: (cmd) => Promise.resolve(data[cmd] === undefined ? { ok: false, error: "演示数据未提供", data: [] } : data[cmd]), convertFileSrc: (p) => p },
+    core: { invoke: (cmd, args) => Promise.resolve(reply(cmd, args)), convertFileSrc: (p) => p },
     event: { listen: () => Promise.resolve(() => {}) }
   };
   window.__DEMO__ = data;

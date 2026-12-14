@@ -462,11 +462,21 @@ async fn cmd_self_online_log(
 
 #[tauri::command]
 async fn cmd_self_bills(year: i64) -> Result<Resp<gzhmubox::selfsvc::SelfBills>, String> {
+    let at = std::time::Instant::now();
     let r = tauri::async_runtime::spawn_blocking(move || gzhmubox::selfsvc::bills(year)).await;
     Ok(match r {
-        Ok(Ok(v)) => ok(v),
-        Ok(Err(e)) => err::<gzhmubox::selfsvc::SelfBills>(e),
-        Err(e) => err::<gzhmubox::selfsvc::SelfBills>(e),
+        Ok(Ok(v)) => {
+            gzhmubox::logs::info("cmd_self_bills", format!("{}ms ok", at.elapsed().as_millis()));
+            ok(v)
+        }
+        Ok(Err(e)) => {
+            gzhmubox::logs::warn("cmd_self_bills", format!("{}ms 失败：{e}", at.elapsed().as_millis()));
+            err::<gzhmubox::selfsvc::SelfBills>(e)
+        }
+        Err(e) => {
+            gzhmubox::logs::warn("cmd_self_bills", format!("{}ms 失败：{e}", at.elapsed().as_millis()));
+            err::<gzhmubox::selfsvc::SelfBills>(e)
+        }
     })
 }
 
@@ -539,8 +549,14 @@ async fn cmd_export_csv(
     .await;
     Ok(match r {
         Ok(Ok(v)) => ok(v),
-        Ok(Err(e)) => err::<String>(e),
-        Err(e) => err::<String>(e),
+        Ok(Err(e)) => {
+            gzhmubox::logs::warn("cmd_export_csv", format!("导出失败：{e}"));
+            err::<String>(e)
+        }
+        Err(e) => {
+            gzhmubox::logs::warn("cmd_export_csv", format!("导出失败：{e}"));
+            err::<String>(e)
+        }
     })
 }
 
@@ -986,6 +1002,7 @@ async fn cmd_sso_login(
     if account.trim().is_empty() || password.is_empty() || captcha.trim().is_empty() {
         return err("账号、密码、验证码都要填");
     }
+    let at = std::time::Instant::now();
     let direct = edu_direct().await;
 
     if direct {
@@ -997,6 +1014,7 @@ async fn cmd_sso_login(
         )
         .await
         {
+            gzhmubox::logs::warn("cmd_sso_login", format!("校内直连登录失败：{e}"));
             return err(e);
         }
         let cred = PortalCred { account: account.clone(), password: password.clone(), remember };
@@ -1004,6 +1022,7 @@ async fn cmd_sso_login(
             eprintln!("[sso] {e}");
         }
         if let Err(e) = gzhmubox::edu::connect().await {
+            gzhmubox::logs::warn("cmd_sso_login", format!("教务会话没建起来：{e}"));
             return err(format!(
                 "账号密码已通过，但教务会话没建起来；若校园网还没认证，先在「校园网」页登录再试：{e}"
             ));
@@ -1011,15 +1030,18 @@ async fn cmd_sso_login(
         let saved = gzhmubox::sso::save_session()
             .map(|n| format!("，会话已存（{n} 条）"))
             .unwrap_or_default();
-        return ok(serde_json::json!({
+        let resp = ok(serde_json::json!({
             "message": format!("教务已登录（校园网直连）{saved}"),
             "need_stage2": false,
             "mode": "direct",
             "session": saved,
         }));
+        gzhmubox::logs::info("cmd_sso_login", format!("{}ms ok direct", at.elapsed().as_millis()));
+        return resp;
     }
 
     if let Err(e) = gzhmubox::sso::login(&account, password.trim(), &captcha).await {
+        gzhmubox::logs::warn("cmd_sso_login", format!("统一身份认证登录失败：{e}"));
         return err(e);
     }
     let cred = PortalCred { account: account.clone(), password: password.clone(), remember };
@@ -1043,26 +1065,34 @@ async fn cmd_sso_login(
             ),
             None => ("登录成功".to_string(), Vec::new()),
         };
-        return ok(serde_json::json!({
+        let resp = ok(serde_json::json!({
             "message": message,
             "need_stage2": false,
             "mode": "webvpn",
             "session": saved,
             "groups": list,
         }));
+        gzhmubox::logs::info("cmd_sso_login", format!("{}ms ok webvpn", at.elapsed().as_millis()));
+        return resp;
     }
     match gzhmubox::sso::begin_vpn().await {
-        Ok(cap) => ok(serde_json::json!({
-            "message": "统一身份认证过了。WebVPN 还有一段授权，要再填一次验证码。",
-            "need_stage2": true,
-            "mode": "webvpn",
-            "captcha": cap,
-        })),
-        Err(e) => ok(serde_json::json!({
-            "message": format!("登录成功，但 WebVPN 授权打不开：{e}"),
-            "need_stage2": false,
-            "mode": "webvpn",
-        })),
+        Ok(cap) => {
+            gzhmubox::logs::info("cmd_sso_login", format!("{}ms 等 WebVPN 授权验证码", at.elapsed().as_millis()));
+            ok(serde_json::json!({
+                "message": "统一身份认证过了。WebVPN 还有一段授权，要再填一次验证码。",
+                "need_stage2": true,
+                "mode": "webvpn",
+                "captcha": cap,
+            }))
+        }
+        Err(e) => {
+            gzhmubox::logs::warn("cmd_sso_login", format!("WebVPN 授权打不开：{e}"));
+            ok(serde_json::json!({
+                "message": format!("登录成功，但 WebVPN 授权打不开：{e}"),
+                "need_stage2": false,
+                "mode": "webvpn",
+            }))
+        }
     }
 }
 
@@ -1308,9 +1338,12 @@ async fn cmd_edu_login(account: String, password: String, captcha: String) -> Re
     if account.trim().is_empty() || password.is_empty() || captcha.trim().is_empty() {
         return err("账号、密码、验证码都要填");
     }
+    let at = std::time::Instant::now();
     if let Err(e) = gzhmubox::edu::login(&account, password.trim(), captcha.trim()).await {
+        gzhmubox::logs::warn("cmd_edu_login", format!("失败：{e}"));
         return err(e);
     }
+    gzhmubox::logs::info("cmd_edu_login", format!("{}ms ok", at.elapsed().as_millis()));
     ok(serde_json::json!({ "message": "教务登录成功" }))
 }
 
@@ -1323,9 +1356,16 @@ async fn cmd_edu_logout() -> Resp<()> {
 
 #[tauri::command]
 async fn cmd_edu_grades() -> Resp<gzhmubox::edu::Cached<Vec<gzhmubox::edu::Grade>>> {
+    let at = std::time::Instant::now();
     match gzhmubox::edu::grades().await {
-        Ok(v) => ok(v),
-        Err(e) => err(e),
+        Ok(v) => {
+            gzhmubox::logs::info("cmd_edu_grades", format!("{}ms ok", at.elapsed().as_millis()));
+            ok(v)
+        }
+        Err(e) => {
+            gzhmubox::logs::warn("cmd_edu_grades", format!("{}ms 失败：{e}", at.elapsed().as_millis()));
+            err(e)
+        }
     }
 }
 
@@ -1658,9 +1698,16 @@ async fn cmd_edu_timetable(term: String) -> Resp<gzhmubox::edu::Schedule> {
     if term.is_empty() {
         return err("先选一个学期");
     }
+    let at = std::time::Instant::now();
     let r = match gzhmubox::edu::schedule(&term).await {
-        Ok(v) => ok(v),
-        Err(e) => err(e),
+        Ok(v) => {
+            gzhmubox::logs::info("cmd_edu_timetable", format!("{}ms ok", at.elapsed().as_millis()));
+            ok(v)
+        }
+        Err(e) => {
+            gzhmubox::logs::warn("cmd_edu_timetable", format!("{}ms 失败：{e}", at.elapsed().as_millis()));
+            err(e)
+        }
     };
     r
 }
@@ -1997,6 +2044,180 @@ async fn cmd_power_connect() -> Result<Resp<gzhmubox::power::SessionStatus>, Str
     })
 }
 
+// ---------- 日志 / 环境 / 缓存 / 更新 / 通道 ----------
+
+#[derive(serde::Serialize)]
+struct AppInfo {
+    version: &'static str,
+    tauri: &'static str,
+    platform: &'static str,
+    arch: &'static str,
+    android: bool,
+    channel: String,
+    channel_resolved: String,
+    data_dir: String,
+    log_dir: String,
+    db_bytes: u64,
+    cache_files: usize,
+    cache_bytes: u64,
+    build_time: String,
+}
+
+#[derive(serde::Serialize)]
+struct LogTail {
+    lines: Vec<String>,
+    total: usize,
+    file: String,
+}
+
+#[derive(serde::Serialize)]
+struct LogExport {
+    path: String,
+    bytes: u64,
+    lines: usize,
+}
+
+#[derive(serde::Serialize)]
+struct CacheItem {
+    name: String,
+    bytes: u64,
+}
+
+#[derive(serde::Serialize)]
+struct CacheStats {
+    total_bytes: u64,
+    cache_bytes: u64,
+    db_bytes: u64,
+    files: usize,
+    items: Vec<CacheItem>,
+}
+
+fn cache_entries() -> Vec<CacheItem> {
+    let dir = gzhmubox::paths::data_dir();
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut out: Vec<CacheItem> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !(name.starts_with("cache-") && name.ends_with(".json")) {
+                return None;
+            }
+            let bytes = e.metadata().ok()?.len();
+            Some(CacheItem { name, bytes })
+        })
+        .collect();
+    out.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
+fn cache_stats() -> CacheStats {
+    let dir = gzhmubox::paths::data_dir();
+    let all = cache_entries();
+    let cache_bytes = all.iter().map(|i| i.bytes).sum();
+    let db_bytes = std::fs::metadata(dir.join("items.db")).map(|m| m.len()).unwrap_or(0);
+    CacheStats {
+        total_bytes: cache_bytes + db_bytes,
+        cache_bytes,
+        db_bytes,
+        files: all.len(),
+        items: all.into_iter().take(50).collect(),
+    }
+}
+
+/// 二进制自身的修改时间：打包后的版本号不一定跟着变，用它区分装的是哪一版。
+fn build_time() -> String {
+    let Ok(exe) = std::env::current_exe() else { return String::new() };
+    let Ok(meta) = std::fs::metadata(exe) else { return String::new() };
+    let Ok(at) = meta.modified() else { return String::new() };
+    let local: chrono::DateTime<chrono::Local> = at.into();
+    local.format("%Y-%m-%d %H:%M").to_string()
+}
+
+#[tauri::command]
+fn cmd_app_info() -> Resp<AppInfo> {
+    let dir = gzhmubox::paths::data_dir();
+    let channel = gzhmubox::channel::mode();
+    let direct = gzhmubox::channel::use_direct(&channel, gzhmubox::sso::campus_direct());
+    let stats = cache_stats();
+    ok(AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        tauri: tauri::VERSION,
+        platform: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        android: cfg!(target_os = "android"),
+        channel,
+        channel_resolved: if direct { "direct" } else { "vpn" }.to_string(),
+        data_dir: dir.display().to_string(),
+        log_dir: dir.join("logs").display().to_string(),
+        db_bytes: stats.db_bytes,
+        cache_files: stats.files,
+        cache_bytes: stats.cache_bytes,
+        build_time: build_time(),
+    })
+}
+
+#[tauri::command]
+fn cmd_log_tail(limit: Option<u32>) -> Resp<LogTail> {
+    let limit = limit.unwrap_or(200).clamp(1, 500) as usize;
+    let (lines, total) = gzhmubox::logs::tail(limit);
+    let file = gzhmubox::logs::today_file().map(|p| p.display().to_string()).unwrap_or_default();
+    ok(LogTail { lines, total, file })
+}
+
+#[tauri::command]
+fn cmd_log_export() -> Resp<LogExport> {
+    match gzhmubox::logs::export() {
+        Ok((path, bytes, lines)) => ok(LogExport { path: path.display().to_string(), bytes, lines }),
+        Err(e) => err(e),
+    }
+}
+
+#[tauri::command]
+fn cmd_log_clear() -> Resp<()> {
+    gzhmubox::logs::clear();
+    ok(())
+}
+
+#[tauri::command]
+fn cmd_cache_stats() -> Resp<CacheStats> {
+    ok(cache_stats())
+}
+
+#[tauri::command]
+fn cmd_cache_clear() -> Resp<CacheStats> {
+    let dir = gzhmubox::paths::data_dir();
+    for item in cache_entries() {
+        if let Err(e) = std::fs::remove_file(dir.join(&item.name)) {
+            return err(format!("清理 {} 失败：{e}", item.name));
+        }
+    }
+    ok(cache_stats())
+}
+
+#[tauri::command]
+async fn cmd_check_update() -> Resp<gzhmubox::update::UpdateInfo> {
+    let version = env!("CARGO_PKG_VERSION");
+    let r = tauri::async_runtime::spawn_blocking(move || gzhmubox::update::fetch(version)).await;
+    match r {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => err::<gzhmubox::update::UpdateInfo>(e),
+        Err(e) => err::<gzhmubox::update::UpdateInfo>(format!("检查更新失败：{e}")),
+    }
+}
+
+#[tauri::command]
+fn cmd_channel_mode_get() -> Resp<String> {
+    ok(gzhmubox::channel::mode())
+}
+
+#[tauri::command]
+fn cmd_channel_mode_set(mode: String) -> Resp<String> {
+    match gzhmubox::channel::set(&mode) {
+        Ok(m) => ok(m),
+        Err(e) => err(e),
+    }
+}
+
 pub fn run() {
     // WebKitGTK 会读 libproxy/环境变量里的代理，登门户和开 WebVPN 都会因此
     // 报「Peer failed to perform TLS handshake」。学校的站一律直连，这里把
@@ -2061,6 +2282,15 @@ pub fn run() {
             cmd_download_dir,
             cmd_open_path,
             cmd_open_url,
+            cmd_app_info,
+            cmd_log_tail,
+            cmd_log_export,
+            cmd_log_clear,
+            cmd_cache_stats,
+            cmd_cache_clear,
+            cmd_check_update,
+            cmd_channel_mode_get,
+            cmd_channel_mode_set,
             cmd_net_load,
             cmd_net_save,
             cmd_cred_list,
@@ -2160,6 +2390,8 @@ pub fn run() {
             // 只能问系统要应用私有目录（/data/user/0/<包名>/files）。
             let dir = data_dir(app.handle());
             crate::paths::set(dir.clone());
+            crate::logs::init(dir.clone());
+            crate::logs::install_panic_hook();
             let state = match App::new(dir.clone()) {
                 Ok(v) => Arc::new(v),
                 Err(e) => {
@@ -2257,4 +2489,3 @@ fn data_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
             .unwrap_or_else(|_| std::path::PathBuf::from("/data/data/cn.gzmu.gzhmubox/files".to_string()))
     }
 }
-

@@ -751,6 +751,62 @@
             <button id="btn-save-kw" class="primary">保存</button>
           </div>
         </div>
+
+        <div class="setgroup" id="set-log">
+          <div class="setgroup-title">日志</div>
+          <div class="hint" id="log-meta">读取中…</div>
+          <pre class="logview" id="log-view"></pre>
+          <div class="setacts">
+            <button id="btn-log-refresh">刷新</button>
+            <button id="btn-log-copy">复制</button>
+            <button id="btn-log-export">导出</button>
+            <button id="btn-log-clear">清空</button>
+            <button id="btn-log-open">打开日志目录</button>
+          </div>
+        </div>
+
+        <div class="setgroup" id="set-env">
+          <div class="setgroup-title">环境</div>
+          <div class="inforows" id="env-info"><div class="hint">读取中…</div></div>
+        </div>
+
+        <div class="setgroup" id="set-data">
+          <div class="setgroup-title">数据</div>
+          <div class="inforows" id="cache-info"><div class="hint">读取中…</div></div>
+          <div class="setacts">
+            <button id="btn-cache-clear">清理缓存</button>
+            <button id="btn-open-data">打开数据目录</button>
+          </div>
+        </div>
+
+        <div class="setgroup" id="set-update">
+          <div class="setgroup-title">更新</div>
+          <label class="setcheck"><input type="checkbox" id="set-auto-update">启动时检查更新</label>
+          <div class="hint" id="update-msg">尚未检查</div>
+          <div class="setacts">
+            <button id="btn-check-update">检查更新</button>
+          </div>
+        </div>
+
+        <div class="setgroup" id="set-channel-group">
+          <div class="setgroup-title">通道</div>
+          <select id="set-channel">
+            <option value="auto">自动</option>
+            <option value="direct">仅直连</option>
+            <option value="vpn">仅 WebVPN</option>
+          </select>
+          <div class="hint" id="channel-msg"></div>
+        </div>
+
+        <div class="setgroup" id="set-about">
+          <div class="setgroup-title">关于</div>
+          <div class="inforows" id="about-info"><div class="hint">读取中…</div></div>
+          <div class="setacts">
+            <button id="btn-open-repo">仓库</button>
+            <button id="btn-open-issues">问题反馈</button>
+            <button id="btn-open-license">许可证</button>
+          </div>
+        </div>
       </div>
     </section>
 

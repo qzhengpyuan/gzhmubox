@@ -8,11 +8,14 @@ mod app;
 pub static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub mod article;
+pub mod channel;
 pub mod fetch;
 pub mod http;
 pub mod keywords;
+pub mod logs;
 pub mod net;
 pub mod usage;
+pub mod update;
 pub mod webvpn;
 pub mod xk;
 pub mod xkplan;

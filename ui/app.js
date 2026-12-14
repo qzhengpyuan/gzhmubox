@@ -1482,8 +1482,7 @@ function setSection(name) {
   el.secNet.hidden = name !== "net";
 
   el.secSettings.hidden = name !== "settings";
-  // 设置页改成上下排列后没有页签：进页面把「已保存的账号」和订阅词都拉一次（主题是纯本地切换）。
-  if (name === "settings") { credRender(); showKeywords(); }
+  if (name === "settings") settingsEnter();
   el.tbTitle.textContent = SEC_TITLE[name] || "";
   el.btnSettings.classList.toggle("active", name === "settings");
   // 设置页不是消息区，正文面板收起
@@ -1506,10 +1505,6 @@ function setSection(name) {
   if (name === "card") cardEnter();
   // 校园网与自助服务账号已经并成一页：进页面一起刷新网络状态与账号块
   if (name === "net") netEnter();
-  if (name === "settings") {
-    showKeywords();
-    markThemeButtons();
-  }
   applyFoot();
 }
 
@@ -1601,6 +1596,339 @@ if (sysDark) {
 
 for (const b of document.querySelectorAll(".themeopt")) {
   b.addEventListener("click", () => applyTheme(b.dataset.theme));
+}
+
+// ---------- 设置页：日志 / 环境 / 数据 / 更新 / 通道 / 关于 ----------
+// 失败有两条路：Resp.ok=false，或 invoke 直接 reject；两条都要落到对应区域。
+const REPO_URL = "https://github.com/qzhengpyuan/gzhmubox";
+const LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
+const AUTO_UPDATE_KEY = "autoUpdateCheck";
+const CHANNEL_LABEL = { auto: "自动", direct: "仅直连", vpn: "仅 WebVPN" };
+const ROUTE_LABEL = { direct: "直连", vpn: "WebVPN" };
+
+const DIAG = { info: null, log: "", channel: "auto" };
+
+let appInfoTask = null;
+let updateBusy = false;
+
+function callCmd(cmd, args) {
+  try {
+    return Promise.resolve(invoke(cmd, args)).catch((e) => ({ ok: false, error: String(e) }));
+  } catch (e) {
+    return Promise.resolve({ ok: false, error: String(e) });
+  }
+}
+
+// 环境与关于两组共用一次 cmd_app_info，失败后下次调用重新取。
+function appInfo(force) {
+  if (force) appInfoTask = null;
+  if (!appInfoTask) {
+    appInfoTask = callCmd("cmd_app_info").then((r) => {
+      if (!r.ok) appInfoTask = null;
+      else DIAG.info = r.data || {};
+      return r;
+    });
+  }
+  return appInfoTask;
+}
+
+function fmtBytes(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+
+function setMsg(id, text, bad) {
+  const box = $(id);
+  if (!box) return;
+  box.textContent = text || "";
+  box.classList.toggle("bad", !!bad);
+}
+
+function infoRows(box, rows) {
+  if (!box) return;
+  box.innerHTML = rows.map(([k, v]) =>
+    `<div class="inforow"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join("");
+}
+
+function addNote(boxId, text, bad) {
+  const box = $(boxId);
+  if (!box) return;
+  const old = box.querySelector(".setnote");
+  if (old) old.remove();
+  const note = document.createElement("div");
+  note.className = "setnote" + (bad ? " bad" : "");
+  note.textContent = text;
+  box.appendChild(note);
+}
+
+function autoUpdateOn() {
+  try { return localStorage.getItem(AUTO_UPDATE_KEY) === "1"; } catch (_) { return false; }
+}
+
+function setAutoUpdate(on) {
+  try { localStorage.setItem(AUTO_UPDATE_KEY, on ? "1" : ""); } catch (_) {}
+}
+
+function envRender(d) {
+  d = d || {};
+  const box = $("env-info");
+  if (!box) return;
+  const channel = CHANNEL_LABEL[d.channel] || d.channel || "-";
+  const route = ROUTE_LABEL[d.channel_resolved] || d.channel_resolved || "";
+  const platform = [d.platform, d.arch].filter(Boolean).join(" ") + (d.android ? " Android" : "");
+  infoRows(box, [
+    ["版本", d.version || "-"],
+    ["平台", platform || "-"],
+    ["通道", route ? channel + " / " + route : channel],
+    ["数据目录", d.data_dir || "-"],
+    ["数据库", fmtBytes(d.db_bytes)],
+    ["缓存", fmtBytes(d.cache_bytes) + "，" + (d.cache_files || 0) + " 个文件"],
+  ]);
+}
+
+async function aboutRender() {
+  const box = $("about-info");
+  if (!box) return;
+  const r = await appInfo();
+  if (!r.ok) { showPaneState(box, "bad", r.error || "读取版本信息失败", aboutRender); return; }
+  const d = DIAG.info || r.data || {};
+  infoRows(box, [
+    ["版本", d.version || "-"],
+    ["构建时间", d.build_time || "-"],
+    ["许可证", "MIT"],
+    ["仓库", REPO_URL],
+    ["问题反馈", REPO_URL + "/issues"],
+  ]);
+}
+
+function logRender(d) {
+  const lines = (d && d.lines) || [];
+  DIAG.log = lines.join("\n");
+  const view = $("log-view");
+  if (view) {
+    view.textContent = DIAG.log || "暂无日志";
+    view.scrollTop = view.scrollHeight;
+  }
+  const total = (d && d.total) || 0;
+  const file = (d && d.file) || "";
+  setMsg("log-meta", `显示 ${lines.length} 行，共 ${total} 行` + (file ? "，文件 " + file : ""), false);
+}
+
+function logFail(text) {
+  DIAG.log = "";
+  const view = $("log-view");
+  if (view) view.textContent = "";
+  setMsg("log-meta", text, true);
+}
+
+async function diagLoad(force) {
+  const info = appInfo(!!force);
+  const tail = callCmd("cmd_log_tail", { limit: 200 });
+  const [ri, rt] = await Promise.all([info, tail]);
+  if (ri.ok) envRender(DIAG.info || ri.data || {});
+  else showPaneState($("env-info"), "bad", ri.error || "读取环境信息失败", () => diagLoad(true));
+  if (rt.ok) logRender(rt.data || {});
+  else logFail(rt.error || "读取日志失败");
+}
+
+async function logCopy() {
+  if (!DIAG.log) { setMsg("log-meta", "没有可复制的日志", true); return; }
+  const done = await copyText(DIAG.log);
+  setMsg("log-meta", done ? `已复制 ${DIAG.log.split("\n").length} 行` : "复制失败：剪贴板不可用", !done);
+}
+
+async function logExport() {
+  setMsg("log-meta", "正在导出…", false);
+  const r = await callCmd("cmd_log_export");
+  if (!r.ok) { setMsg("log-meta", r.error || "导出日志失败", true); return; }
+  const d = r.data || {};
+  const size = d.bytes ? "，" + fmtBytes(d.bytes) : "";
+  setMsg("log-meta", `已导出 ${d.lines || 0} 行${size}，路径 ${d.path || ""}`, false);
+}
+
+async function logClear() {
+  const r = await callCmd("cmd_log_clear");
+  if (!r.ok) { setMsg("log-meta", r.error || "清空日志失败", true); return; }
+  logRender({ lines: [], total: 0, file: "" });
+  setMsg("log-meta", "日志已清空", false);
+}
+
+async function logOpen() {
+  const dir = (DIAG.info && DIAG.info.log_dir) || "";
+  if (!dir) { setMsg("log-meta", "还没读到日志目录，先刷新", true); return; }
+  const r = await callCmd("cmd_open_path", { path: dir });
+  if (r.ok) { setMsg("log-meta", "已打开 " + dir, false); return; }
+  setMsg("log-meta", (r.error || "打不开日志目录") + "，路径 " + dir, true);
+}
+
+// 通道切换与清缓存会改环境组的通道、缓存两行，重取一次 app_info。
+function envRefresh() {
+  appInfo(true).then((r) => { if (r.ok) envRender(DIAG.info || r.data || {}); });
+}
+
+function cacheFill(d, note) {
+  const box = $("cache-info");
+  if (!box) return;
+  const s = d || {};
+  const items = s.items || [];
+  const rows = [];
+  if (note) rows.push(["状态", note]);
+  rows.push(
+    ["总占用", fmtBytes(s.total_bytes)],
+    ["缓存", fmtBytes(s.cache_bytes)],
+    ["数据库", fmtBytes(s.db_bytes)],
+    ["文件数", String(s.files || 0)],
+  );
+  infoRows(box, rows);
+  const list = document.createElement("div");
+  list.className = "fillist";
+  for (const it of items.slice(0, 6)) {
+    const row = document.createElement("div");
+    row.className = "filrow";
+    const name = document.createElement("span");
+    name.className = "fname";
+    name.textContent = it.name || "-";
+    const size = document.createElement("span");
+    size.className = "fsize";
+    size.textContent = fmtBytes(it.bytes);
+    row.appendChild(name);
+    row.appendChild(size);
+    list.appendChild(row);
+  }
+  if (items.length > 6) {
+    const more = document.createElement("span");
+    more.className = "filmore";
+    more.textContent = "其余 " + (items.length - 6) + " 个文件";
+    list.appendChild(more);
+  }
+  box.appendChild(list);
+}
+
+async function cacheRender() {
+  const box = $("cache-info");
+  if (box) showPaneState(box, "", "读取中…", null);
+  const r = await callCmd("cmd_cache_stats");
+  if (!r.ok) { showPaneState(box, "bad", r.error || "读取缓存信息失败", cacheRender); return; }
+  cacheFill(r.data || {});
+}
+
+async function cacheClear() {
+  const box = $("cache-info");
+  const r = await callCmd("cmd_cache_clear");
+  if (!r.ok) { showPaneState(box, "bad", r.error || "清理缓存失败", cacheClear); return; }
+  cacheFill(r.data || {}, "已清理缓存");
+  envRefresh();
+}
+
+async function openDir() {
+  const info = DIAG.info || {};
+  const path = info.data_dir || "";
+  if (!path) { addNote("cache-info", "还没读到目录，先刷新", true); return; }
+  const r = await callCmd("cmd_open_path", { path });
+  if (r.ok) return;
+  addNote("cache-info", (r.error || "打不开目录") + "，路径 " + path, true);
+}
+
+async function checkUpdate() {
+  if (updateBusy) return;
+  updateBusy = true;
+  const btn = $("btn-check-update");
+  if (btn) btn.disabled = true;
+  setMsg("update-msg", "正在检查…", false);
+  const r = await callCmd("cmd_check_update");
+  if (btn) btn.disabled = false;
+  updateBusy = false;
+  if (!r.ok) { setMsg("update-msg", r.error || "检查更新失败", true); return; }
+  const d = r.data || {};
+  if (!d.has_update) {
+    setMsg("update-msg", ("已是最新版 " + (d.current || "")).trim(), false);
+    return;
+  }
+  const box = $("update-msg");
+  if (!box) return;
+  box.textContent = "";
+  box.classList.remove("bad");
+  box.appendChild(document.createTextNode(`发现新版本 ${d.latest || ""}，当前 ${d.current || ""} `));
+  const open = document.createElement("button");
+  open.className = "mini";
+  open.textContent = "打开发布页";
+  open.addEventListener("click", () => {
+    const url = d.page_url || REPO_URL + "/releases";
+    callCmd("cmd_open_url", { url }).then((x) => {
+      if (!x.ok) addNote("update-msg", (x.error || "打不开链接") + "，地址 " + url, true);
+    });
+  });
+  box.appendChild(open);
+}
+
+async function channelLoad() {
+  const r = await callCmd("cmd_channel_mode_get");
+  if (!r.ok) { setMsg("channel-msg", r.error || "读取通道失败", true); return; }
+  const mode = CHANNEL_LABEL[r.data] ? r.data : "auto";
+  DIAG.channel = mode;
+  const sel = $("set-channel");
+  if (sel) sel.value = mode;
+  setMsg("channel-msg", "当前：" + CHANNEL_LABEL[mode], false);
+}
+
+async function channelSet() {
+  const sel = $("set-channel");
+  if (!sel) return;
+  const mode = sel.value;
+  setMsg("channel-msg", "正在切换…", false);
+  const r = await callCmd("cmd_channel_mode_set", { mode });
+  if (!r.ok) {
+    setMsg("channel-msg", r.error || "切换通道失败", true);
+    sel.value = DIAG.channel;
+    return;
+  }
+  DIAG.channel = CHANNEL_LABEL[r.data] ? r.data : mode;
+  sel.value = DIAG.channel;
+  setMsg("channel-msg", "当前：" + CHANNEL_LABEL[DIAG.channel], false);
+  envRefresh();
+}
+
+function openUrl(url, boxId) {
+  callCmd("cmd_open_url", { url }).then((r) => {
+    if (!r.ok) addNote(boxId, (r.error || "打不开链接") + "，地址 " + url, true);
+  });
+}
+
+function settingsEnter() {
+  credRender();
+  showKeywords();
+  markThemeButtons();
+  aboutRender();
+  diagLoad();
+  channelLoad();
+  cacheRender();
+}
+
+function initSettings() {
+  const on = (id, fn) => { const b = $(id); if (b) b.addEventListener("click", fn); };
+  on("btn-log-refresh", () => diagLoad(true));
+  on("btn-log-copy", logCopy);
+  on("btn-log-export", logExport);
+  on("btn-log-clear", logClear);
+  on("btn-log-open", logOpen);
+  on("btn-cache-clear", cacheClear);
+  on("btn-open-data", openDir);
+  on("btn-check-update", checkUpdate);
+  on("btn-open-repo", () => openUrl(REPO_URL, "about-info"));
+  on("btn-open-issues", () => openUrl(REPO_URL + "/issues", "about-info"));
+  on("btn-open-license", () => openUrl(LICENSE_URL, "about-info"));
+
+  const ch = $("set-channel");
+  if (ch) ch.addEventListener("change", channelSet);
+
+  const auto = $("set-auto-update");
+  if (auto) {
+    auto.checked = autoUpdateOn();
+    auto.addEventListener("change", () => setAutoUpdate(auto.checked));
+  }
+  if (autoUpdateOn()) setTimeout(checkUpdate, 2000);
 }
 
 // ---------- 事件绑定 ----------
@@ -4117,6 +4445,7 @@ loadColWidths();
 setSection("home");
 setView("watch");
 netLoadSaved();
+initSettings();
 boot();
 
 // ================= 账号区（学校用户自助服务系统） =================

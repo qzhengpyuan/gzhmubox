@@ -765,6 +765,35 @@ tr:hover .bodymark.none { opacity: .9; }
 }
 .swatch::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--sa); }
 
+/* 设置页：日志 / 环境 / 数据 / 更新 / 通道 / 关于 */
+.inforows { display: flex; flex-direction: column; gap: 6px; }
+.inforow { display: flex; align-items: baseline; gap: 12px; font-size: 13px; }
+.inforow .k { flex: 0 0 84px; color: var(--md-on-surface-variant); }
+.inforow .v { flex: 1 1 auto; min-width: 0; font-family: var(--md-font-mono); word-break: break-all; }
+.setacts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.setcheck { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 10px 0 0; }
+.logview {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  font-family: var(--md-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.setnote { margin-top: 10px; font-size: 12px; color: var(--md-on-surface-variant); word-break: break-all; }
+.setgroup .hint.bad, .setnote.bad { color: var(--md-danger); }
+.fillist { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.filrow { display: flex; gap: 12px; align-items: baseline; font-size: 13px; }
+.filrow .fname { flex: 1 1 auto; min-width: 0; font-family: var(--md-font-mono); word-break: break-all; }
+.filrow .fsize { flex: 0 0 auto; color: var(--md-on-surface-variant); }
+.filmore { font-size: 12px; color: var(--md-on-surface-variant); }
+#channel-msg:empty { display: none; }
+
 /* ================= 校园卡 ================= */
 .billrow {
   display: grid;
@@ -1494,6 +1523,13 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   .xkptools .mini { flex: 1 1 auto; }
   .xkrow { padding-right: 88px; }
   .xkact { top: 10px; right: 10px; }
+
+  .inforow { flex-direction: column; gap: 2px; }
+  .inforow .k { flex: none; }
+  .setacts { justify-content: stretch; }
+  .setacts button { flex: 1 1 auto; }
+  .setgroup > select { width: 100%; height: 46px; }
+  .logview { max-height: 32vh; }
 }
 
 /* Android 拿不到微信会话：校园卡区只留一条说明 */

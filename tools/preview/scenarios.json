@@ -1007,6 +1007,153 @@
           "({open:!document.getElementById(\"detail\").hidden})"
         ]
       ]
+    },
+    {
+      "name": "d-settings-diag",
+      "width": 1440,
+      "height": 900,
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          900
+        ],
+        [
+          "eval",
+          "document.querySelector('#set-log').scrollIntoView({block:'start'})"
+        ],
+        [
+          "wait",
+          300
+        ],
+        [
+          "evalq",
+          "JSON.stringify({len:document.querySelector('#log-view').textContent.trim().length,lines:document.querySelector('#log-view').textContent.trim().split('\\n').length,meta:document.querySelector('#log-meta').textContent.trim()})"
+        ],
+        [
+          "evalq",
+          "document.querySelector('#env-info').textContent.includes('版本')"
+        ],
+        [
+          "evalq",
+          "document.querySelector('#about-info').textContent.includes('github.com/qzhengpyuan/gzhmubox')"
+        ],
+        [
+          "click",
+          "#btn-check-update"
+        ],
+        [
+          "wait",
+          600
+        ],
+        [
+          "evalq",
+          "document.querySelector('#update-msg').textContent.trim()"
+        ],
+        [
+          "eval",
+          "const s=document.querySelector('#set-channel'); s.value='vpn'; s.dispatchEvent(new Event('change'))"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "document.querySelector('#channel-msg').textContent.trim()"
+        ],
+        [
+          "click",
+          "#btn-cache-clear"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "document.querySelector('#cache-info').textContent.trim().slice(0,30)"
+        ]
+      ]
+    },
+    {
+      "name": "m-settings-diag",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "steps": [
+        [
+          "click",
+          "#btn-settings"
+        ],
+        [
+          "wait",
+          900
+        ],
+        [
+          "eval",
+          "document.querySelector('#set-log').scrollIntoView({block:'start'})"
+        ],
+        [
+          "wait",
+          300
+        ],
+        [
+          "evalq",
+          "JSON.stringify({len:document.querySelector('#log-view').textContent.trim().length,lines:document.querySelector('#log-view').textContent.trim().split('\\n').length,meta:document.querySelector('#log-meta').textContent.trim()})"
+        ],
+        [
+          "evalq",
+          "document.querySelector('#env-info').textContent.includes('版本')"
+        ],
+        [
+          "evalq",
+          "document.querySelector('#about-info').textContent.includes('github.com/qzhengpyuan/gzhmubox')"
+        ],
+        [
+          "click",
+          "#btn-check-update"
+        ],
+        [
+          "wait",
+          600
+        ],
+        [
+          "evalq",
+          "document.querySelector('#update-msg').textContent.trim()"
+        ],
+        [
+          "eval",
+          "const s=document.querySelector('#set-channel'); s.value='vpn'; s.dispatchEvent(new Event('change'))"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "document.querySelector('#channel-msg').textContent.trim()"
+        ],
+        [
+          "click",
+          "#btn-cache-clear"
+        ],
+        [
+          "wait",
+          500
+        ],
+        [
+          "evalq",
+          "document.querySelector('#cache-info').textContent.trim().slice(0,30)"
+        ],
+        [
+          "evalq",
+          "JSON.stringify({sw:document.documentElement.scrollWidth,iw:window.innerWidth,ok:document.documentElement.scrollWidth<=window.innerWidth+1})"
+        ]
+      ]
     }
   ]
 }
