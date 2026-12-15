@@ -15,6 +15,7 @@
 //! （`stop_req` 等），单测直接断言 URL 与字段，不需要真提交。
 
 use std::io::Read;
+use std::net::ToSocketAddrs as _;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -314,6 +315,115 @@ pub fn parse_doh_answer(body: &str) -> Option<std::net::IpAddr> {
         })
 }
 
+/// 校内 DNS：手机开着 VPN 时系统解析会被 VPN 的 DNS 接管，把校内域名答成公网地址。
+const CAMPUS_DNS: [&str; 2] = ["10.168.188.22", "10.158.211.22"];
+
+fn is_intranet(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+        std::net::IpAddr::V6(v6) => v6.is_loopback(),
+    }
+}
+
+/// 系统 DNS 给的地址不是校内地址时，直接向校内 DNS 问 A 记录。
+/// 不在校内网时 UDP 查询超时返回 None，继续走原来的链路。
+fn campus_ip_for(host: &str) -> Option<std::net::IpAddr> {
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+    let id: u16 = rand::random();
+    let mut q = Vec::with_capacity(64);
+    q.extend_from_slice(&id.to_be_bytes());
+    q.extend_from_slice(&[0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    for label in host.split('.') {
+        q.push(label.len() as u8);
+        q.extend_from_slice(label.as_bytes());
+    }
+    q.push(0);
+    q.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]);
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    for srv in CAMPUS_DNS {
+        let Ok(addr) = srv.parse::<Ipv4Addr>() else { continue };
+        if sock.send_to(&q, SocketAddr::new(IpAddr::V4(addr), 53)).is_err() {
+            continue;
+        }
+        let deadline = std::time::Instant::now() + Duration::from_millis(700);
+        loop {
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                break;
+            }
+            let _ = sock.set_read_timeout(Some(deadline - now));
+            let mut buf = [0u8; 512];
+            let Ok((n, from)) = sock.recv_from(&mut buf) else { break };
+            if from.ip() != IpAddr::V4(addr) {
+                continue;
+            }
+            match parse_dns_answer(&buf[..n], id) {
+                Some(ip) if is_intranet(ip) => return Some(ip),
+                _ => break,
+            }
+        }
+    }
+    None
+}
+
+/// 从 DNS 应答里取第一条 A 记录（CNAME 链后面的那条）。
+fn parse_dns_answer(buf: &[u8], id: u16) -> Option<std::net::IpAddr> {
+    use std::net::{IpAddr, Ipv4Addr};
+    if buf.len() < 12 || u16::from_be_bytes([buf[0], buf[1]]) != id {
+        return None;
+    }
+    if buf[2] & 0x80 == 0 {
+        return None;
+    }
+    let qd = u16::from_be_bytes([buf[4], buf[5]]) as usize;
+    let an = u16::from_be_bytes([buf[6], buf[7]]) as usize;
+    let mut pos = 12;
+    for _ in 0..qd {
+        pos = skip_dns_name(buf, pos)?;
+        pos += 4;
+    }
+    for _ in 0..an {
+        pos = skip_dns_name(buf, pos)?;
+        if pos + 10 > buf.len() {
+            return None;
+        }
+        let rtype = u16::from_be_bytes([buf[pos], buf[pos + 1]]);
+        let class = u16::from_be_bytes([buf[pos + 2], buf[pos + 3]]);
+        let rdlen = u16::from_be_bytes([buf[pos + 8], buf[pos + 9]]) as usize;
+        pos += 10;
+        if pos + rdlen > buf.len() {
+            return None;
+        }
+        if rtype == 1 && class == 1 && rdlen == 4 {
+            return Some(IpAddr::V4(Ipv4Addr::new(
+                buf[pos],
+                buf[pos + 1],
+                buf[pos + 2],
+                buf[pos + 3],
+            )));
+        }
+        pos += rdlen;
+    }
+    None
+}
+
+fn skip_dns_name(buf: &[u8], mut pos: usize) -> Option<usize> {
+    for _ in 0..64 {
+        let len = *buf.get(pos)?;
+        if len == 0 {
+            return Some(pos + 1);
+        }
+        if len & 0xC0 == 0xC0 {
+            return Some(pos + 2);
+        }
+        pos += 1 + len as usize;
+        if pos > buf.len() {
+            return None;
+        }
+    }
+    None
+}
+
 struct Http {
     cli: reqwest::blocking::Client,
     /// 备用客户端：把域名钉到公网地址。
@@ -328,7 +438,19 @@ struct Http {
 
 impl Http {
     fn new(jar: Vec<(String, String)>) -> Result<Self, String> {
-        let cli = crate::http::blocking()
+        let host = host_of(BASE);
+        let sys_intranet = (host, 443u16)
+            .to_socket_addrs()
+            .ok()
+            .map(|mut it| it.any(|a| is_intranet(a.ip())))
+            .unwrap_or(false);
+        // 用 GZHMUBOX_SELF_BASE 指到本地回放服务器时别碰真实 DNS
+        let pin = if std::env::var_os("GZHMUBOX_SELF_BASE").is_some() || sys_intranet {
+            None
+        } else {
+            campus_ip_for(host).map(|ip| std::net::SocketAddr::new(ip, 443))
+        };
+        let mut b = crate::http::blocking()
             .timeout(Duration::from_secs(timeout_secs()))
             // 连接超时单独收短：解析到内网地址却出不去的场景能立刻暴露，不必等满整轮超时
             .connect_timeout(Duration::from_secs(4))
@@ -337,7 +459,12 @@ impl Http {
             .user_agent(UA)
             // 重定向自己跟：reqwest 自动跟随时**不会带上我们手工拼的 Cookie 头**，
             // 结果就是「登录其实成功了，但跳去 /dashboard 的那一跳没有会话，又被打回登录页」。
-            .redirect(reqwest::redirect::Policy::none())
+            .redirect(reqwest::redirect::Policy::none());
+        if let Some(addr) = pin {
+            dbg(format!("系统 DNS 未给校内地址，校内 DNS 解析 {host} → {}", addr.ip()));
+            b = b.resolve(host, addr);
+        }
+        let cli = b
             .build()
             .map_err(|e| format!("构建 HTTP 客户端失败：{e}"))?;
         Ok(Http { cli, alt: None, use_alt: false, jar })
@@ -502,7 +629,7 @@ impl Http {
         for _ in 0..6 {
             let r = self.raw_get(&url, None)?;
             if (300..400).contains(&r.status) && !r.location.is_empty() {
-                url = resolve(&r.url, &r.location);
+                url = follow_url(&r.url, &r.location);
                 dbg(format!("  ↳ {} → {url}", r.status));
                 continue;
             }
@@ -523,7 +650,7 @@ impl Http {
         for _ in 0..6 {
             let r = self.raw_get(&url, None)?;
             if (300..400).contains(&r.status) && !r.location.is_empty() {
-                url = resolve(&r.url, &r.location);
+                url = follow_url(&r.url, &r.location);
                 continue;
             }
             if r.status >= 400 {
@@ -538,11 +665,11 @@ impl Http {
     fn post(&mut self, path: &str, fields: &[(String, String)], referer: Option<&str>) -> Result<Page, String> {
         let r = self.post_raw(&abs(path), fields, referer)?;
         if (300..400).contains(&r.status) && !r.location.is_empty() {
-            let mut url = resolve(&r.url, &r.location);
+            let mut url = follow_url(&r.url, &r.location);
             for _ in 0..5 {
                 let x = self.raw_get(&url, None)?;
                 if (300..400).contains(&x.status) && !x.location.is_empty() {
-                    url = resolve(&x.url, &x.location);
+                    url = follow_url(&x.url, &x.location);
                     continue;
                 }
                 if x.status >= 400 {
@@ -615,6 +742,21 @@ fn resolve(base: &str, loc: &str) -> String {
         };
         format!("{dir}{loc}")
     }
+}
+
+/// 站点 302 的 Location 偶尔回 http://self.gzhmu.edu.cn/...；钉了校内 IP 的客户端
+/// 会把明文 HTTP 直接发到 443，服务器回 400。本机只走 HTTPS，跳转一律升级。
+fn follow_url(base: &str, loc: &str) -> String {
+    let url = resolve(base, loc);
+    let host = host_of(BASE);
+    let plain = format!("http://{host}");
+    if url == plain {
+        return format!("https://{host}");
+    }
+    if let Some(rest) = url.strip_prefix(&format!("{plain}/")) {
+        return format!("https://{host}/{rest}");
+    }
+    url
 }
 
 /// reqwest 的 Display 只有最外层一句，真正的原因在 source 链里，拼出来好排查。
@@ -2384,6 +2526,42 @@ mod tests {
     fn host_of_strips_scheme_and_path() {
         assert_eq!(super::host_of("https://self.gzhmu.edu.cn"), "self.gzhmu.edu.cn");
         assert_eq!(super::host_of("https://self.gzhmu.edu.cn/login/?302=LI"), "self.gzhmu.edu.cn");
+    }
+
+    #[test]
+    fn dns_answer_takes_a_record_after_cname() {
+        let mut msg: Vec<u8> = vec![0x12, 0x34, 0x81, 0x80, 0, 1, 0, 2, 0, 0, 0, 0];
+        for label in ["self", "gzhmu", "edu", "cn"] {
+            msg.push(label.len() as u8);
+            msg.extend_from_slice(label.as_bytes());
+        }
+        msg.extend_from_slice(&[0, 0, 1, 0, 1]);
+        // CNAME -> www2
+        msg.extend_from_slice(&[0xC0, 0x0C, 0, 5, 0, 1, 0, 0, 0, 60, 0, 6, 4]);
+        msg.extend_from_slice(b"www2");
+        msg.push(0);
+        // A 10.168.198.124
+        msg.extend_from_slice(&[0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 168, 198, 124]);
+        let ip = super::parse_dns_answer(&msg, 0x1234);
+        assert_eq!(ip.map(|x| x.to_string()), Some("10.168.198.124".to_string()));
+        assert!(super::parse_dns_answer(&msg, 0x9999).is_none());
+        assert!(super::parse_dns_answer(&msg[..msg.len() - 1], 0x1234).is_none());
+    }
+
+    #[test]
+    fn redirect_http_to_self_host_is_upgraded() {
+        assert_eq!(
+            super::follow_url("https://self.gzhmu.edu.cn/dashboard", "http://self.gzhmu.edu.cn/login/?302=LI"),
+            "https://self.gzhmu.edu.cn/login/?302=LI"
+        );
+        assert_eq!(
+            super::follow_url("https://self.gzhmu.edu.cn/login/", "/dashboard"),
+            "https://self.gzhmu.edu.cn/dashboard"
+        );
+        assert_eq!(
+            super::follow_url("https://self.gzhmu.edu.cn/dashboard", "https://other.example/x"),
+            "https://other.example/x"
+        );
     }
 
     use super::*;
