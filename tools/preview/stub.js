@@ -117,6 +117,19 @@
       data.cmd_app_info = { ...data.cmd_app_info, channel: m, channel_resolved: m === "vpn" ? "vpn" : "direct" };
       return { ok: true, data: m };
     }
+    if (cmd === "cmd_net_status") {
+      const phase = localStorage.getItem("gzhmubox.demoNetPhase") || "online";
+      const base = (data.cmd_net_status && data.cmd_net_status.data) || {};
+      if (phase === "unauthed") {
+        return { ok: true, data: { ...base, online: false, phase: "unauthed", message: "在校园网，但还没认证，点「登录」" } };
+      }
+      return { ok: true, data: { ...base, online: true, phase: "online" } };
+    }
+    if (cmd === "cmd_net_load") return { ok: true, data: { account: "2024142085", password: "demo", remember: true } };
+    if (cmd === "cmd_net_login") {
+      localStorage.setItem("gzhmubox.demoNetPhase", "online");
+      return { ok: true, data: "登录成功" };
+    }
     return data[cmd] === undefined ? { ok: false, error: "演示数据未提供", data: [] } : data[cmd];
   };
   window.__TAURI__ = {

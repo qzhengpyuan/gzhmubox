@@ -4221,11 +4221,19 @@ async function netLogin() {
     account, password, remember: NET.remember.checked,
   }).catch((e) => ({ ok: false, error: String(e) }));
   setStatus(r.ok ? "校园网登录成功" : "登录失败：" + r.error);
-  if (r.ok) netRefreshAll();
+  if (r.ok) {
+    netAutoPaused = false;
+    netAutoLastFail = false;
+    netRefreshAll();
+  } else {
+    netAutoLastFail = true;
+    netAutoLastAt = Date.now();
+  }
 }
 
 async function netLogout() {
   const r = await invoke("cmd_net_logout").catch((e) => ({ ok: false, error: String(e) }));
+  netAutoPaused = true;
   setStatus(r.ok ? "已断开校园网" : "断开失败：" + r.error);
   setTimeout(netCheck, 800);
 }
@@ -4396,6 +4404,7 @@ async function netRefreshAll() {
     return;
   }
   if (vpnGroups) vpnGroups.hidden = true;
+  if (phase === "unauthed") netAutoTick();
   netUsage();
   netDevices();
   netRecords();
@@ -4415,34 +4424,65 @@ setInterval(() => {
 }, 60000);
 $("btn-net-login").addEventListener("click", netLogin);
 
-// 掉线自动重登：开关存 localStorage，每 90 秒看一次，只有「在校内网但未认证」才动手
+// 掉线自动重登：开关存 localStorage；启动、回到前台、进校园网区都立即试一次，之后每 30 秒看一次
 const NET_AUTO_KEY = "gzhmubox.netAuto";
+const NET_AUTO_EVERY_MS = 30 * 1000;
+const NET_AUTO_FAIL_GAP_MS = 60 * 1000;
 $("net-auto").checked = localStorage.getItem(NET_AUTO_KEY) === "1";
-$("net-auto").addEventListener("change", () => {
-  localStorage.setItem(NET_AUTO_KEY, $("net-auto").checked ? "1" : "0");
-});
 let netAutoBusy = false;
-async function netAutoTick() {
-  if (netAutoBusy || localStorage.getItem(NET_AUTO_KEY) !== "1") return;
+let netAutoLastAt = 0;
+let netAutoLastFail = false;
+let netAutoPaused = false;
+
+$("net-auto").addEventListener("change", () => {
+  const on = $("net-auto").checked;
+  localStorage.setItem(NET_AUTO_KEY, on ? "1" : "0");
+  if (!on) return;
+  netAutoPaused = false;
+  const account = NET.account.value.trim();
+  const password = NET.password.value;
+  if (account && password && !NET.remember.checked) {
+    NET.remember.checked = true;
+    invoke("cmd_net_save", { account, password, remember: true }).catch(() => {});
+  }
+  netAutoTick(true);
+});
+
+async function netAutoTick(force = false) {
+  if (netAutoBusy || localStorage.getItem(NET_AUTO_KEY) !== "1" || netAutoPaused) return false;
+  const now = Date.now();
+  if (!force) {
+    if (now - netAutoLastAt < 15 * 1000) return false;
+    if (netAutoLastFail && now - netAutoLastAt < NET_AUTO_FAIL_GAP_MS) return false;
+  }
   netAutoBusy = true;
+  netAutoLastAt = now;
   try {
     const st = await invoke("cmd_net_status", { account: "" }).catch(() => null);
-    const phase = st && st.ok && st.data && st.data.phase;
-    if (phase !== "unauthed") return;
-    const saved = await invoke("cmd_net_load").catch(() => null);
-    const account = (saved && saved.ok && saved.data && saved.data.account) || "";
-    const password = (saved && saved.ok && saved.data && saved.data.password) || "";
-    if (!account || !password) return;
-    const r = await invoke("cmd_net_login", { account, password, remember: true }).catch(() => null);
-    if (r && r.ok) {
-      if (state.sec === "net") netRefreshAll();
-      netCheck();
+    const d = st && st.ok && st.data;
+    if (!d || d.phase !== "unauthed") {
+      netAutoLastFail = false;
+      return false;
     }
+    const saved = await invoke("cmd_net_load").catch(() => null);
+    const account = ((saved && saved.ok && saved.data && saved.data.account) || NET.account.value || "").trim();
+    const password = (saved && saved.ok && saved.data && saved.data.password) || NET.password.value || "";
+    if (!account || !password) return false;
+    const r = await invoke("cmd_net_login", { account, password, remember: true }).catch(() => null);
+    netAutoLastFail = !(r && r.ok);
+    if (r && r.ok) {
+      if (state.sec === "net") setStatus("校园网自动重登成功");
+      netRefreshAll();
+    }
+    return !!(r && r.ok);
   } finally {
     netAutoBusy = false;
   }
 }
-setInterval(netAutoTick, 90 * 1000);
+setInterval(() => { if (document.visibilityState === "visible") netAutoTick(); }, NET_AUTO_EVERY_MS);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") netAutoTick(); });
+window.addEventListener("focus", () => netAutoTick());
+setTimeout(() => netAutoTick(), 1000);
 
 // 启动时查一次：上次登录过没有
 

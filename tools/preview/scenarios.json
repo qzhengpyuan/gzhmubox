@@ -1154,6 +1154,30 @@
           "JSON.stringify({sw:document.documentElement.scrollWidth,iw:window.innerWidth,ok:document.documentElement.scrollWidth<=window.innerWidth+1})"
         ]
       ]
+    },
+    {
+      "name": "net-auto-relogin",
+      "width": 1440,
+      "height": 900,
+      "settle": 600,
+      "steps": [
+        [
+          "eval",
+          "localStorage.setItem(\"gzhmubox.netAuto\",\"1\"); localStorage.setItem(\"gzhmubox.demoNetPhase\",\"unauthed\"); location.reload()"
+        ],
+        [
+          "wait",
+          2500
+        ],
+        [
+          "evalq",
+          "JSON.stringify({auto:document.getElementById(\"net-auto\").checked,phase:localStorage.getItem(\"gzhmubox.demoNetPhase\"),state:document.getElementById(\"net-state\").textContent})"
+        ],
+        [
+          "eval",
+          "localStorage.removeItem(\"gzhmubox.netAuto\"); localStorage.removeItem(\"gzhmubox.demoNetPhase\")"
+        ]
+      ]
     }
   ]
 }
