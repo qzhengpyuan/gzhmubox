@@ -272,7 +272,9 @@ pub fn harvest_session() -> Option<String> {
 use scan_linux as plat;
 #[cfg(all(windows, target_pointer_width = "64"))]
 use scan_win as plat;
-#[cfg(not(any(target_os = "linux", all(windows, target_pointer_width = "64"))))]
+#[cfg(target_os = "android")]
+use scan_android as plat;
+#[cfg(not(any(target_os = "linux", target_os = "android", all(windows, target_pointer_width = "64"))))]
 use scan_none as plat;
 
 #[cfg(target_os = "linux")]
@@ -540,7 +542,53 @@ mod scan_win {
     }
 }
 
-#[cfg(not(any(target_os = "linux", all(windows, target_pointer_width = "64"))))]
+#[cfg(target_os = "android")]
+mod scan_android {
+    use std::time::Duration;
+
+    const BASE: &str = "http://127.0.0.1:8088";
+
+    fn http_get(url: &str) -> Option<String> {
+        let client = crate::http::blocking()
+            .no_proxy()
+            .timeout(Duration::from_millis(1500))
+            .build()
+            .ok()?;
+        let resp = client.get(url).send().ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        resp.text().ok()
+    }
+
+    pub fn wechat_running() -> bool {
+        http_get(&format!("{BASE}/whoami")).is_some()
+    }
+
+    pub fn candidate_sessions() -> Vec<String> {
+        let Some(text) = http_get(&format!("{BASE}/cookies?host=tsm.gzhmu.edu.cn")) else {
+            return Vec::new();
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = Vec::new();
+        for c in v["cookies"].as_array().into_iter().flatten() {
+            if c["name"].as_str() != Some("JSESSIONID") {
+                continue;
+            }
+            let Some(val) = c["value"].as_str() else {
+                continue;
+            };
+            if val.len() == 32 && val.chars().all(|ch| ch.is_ascii_hexdigit()) && !out.iter().any(|x| x.as_str() == val) {
+                out.push(val.to_string());
+            }
+        }
+        out
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", all(windows, target_pointer_width = "64"))))]
 mod scan_none {
     pub fn wechat_running() -> bool {
         false
@@ -613,7 +661,7 @@ pub struct CardInfo {
     pub acc_status: String,
 }
 
-/// 微信是否正在运行（有 WeChatAppEx 进程）。
+/// 微信是否可用：桌面上看 WeChatAppEx 进程，手机上问 wxcode 模块。
 pub fn wechat_running() -> bool {
     plat::wechat_running()
 }
@@ -664,7 +712,13 @@ pub fn connect() -> Result<SessionStatus, String> {
                 }
             }
             return Err(if wechat_running() {
-                "微信在运行，但内存里没找到这条会话。请先在微信里打开「广州医科大电子校园卡」小程序，点进电费页面看一眼，再回来点连接。".into()
+                if cfg!(target_os = "android") {
+                    "微信在运行，但还没读到会话。先在微信里打开「广州医科大电子校园卡」小程序看一眼电费，等约半分钟再点连接。".into()
+                } else {
+                    "微信在运行，但内存里没找到这条会话。请先在微信里打开「广州医科大电子校园卡」小程序，点进电费页面看一眼，再回来点连接。".into()
+                }
+            } else if cfg!(target_os = "android") {
+                "没检测到 wxcode 服务。确认微信正在运行、wxcode 模块已启用且作用域勾了微信。".into()
             } else {
                 "没检测到微信进程。先打开微信，进入「广州医科大电子校园卡」小程序，打开一次校园卡或电费页面，再回来点连接。".into()
             });
@@ -689,7 +743,11 @@ fn ensure_session() -> Result<String, String> {
             save_session(&s);
             Ok(s)
         }
-        None => Err("没找到可用的微信会话。请在微信里打开「广州医科大电子校园卡」看一眼电费，再点刷新。".into()),
+        None => Err(if cfg!(target_os = "android") {
+            "没找到可用的微信会话。先在微信里打开「广州医科大电子校园卡」看一眼电费，等约半分钟再点刷新。".into()
+        } else {
+            "没找到可用的微信会话。请在微信里打开「广州医科大电子校园卡」看一眼电费，再点刷新。".into()
+        }),
     }
 }
 

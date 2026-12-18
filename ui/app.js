@@ -2328,7 +2328,7 @@ async function powerRefresh(quiet, repaired) {
     stampNow("card-stamp");
     POWER.sub.textContent = msg;
     POWER.hint.textContent = IS_ANDROID
-      ? "手机端不能读取微信小程序会话；电费与校园卡请在电脑端查。"
+      ? "没读到微信会话：在微信里打开「广州医科大电子校园卡」看一眼电费，等约半分钟再刷新。"
       : "会话失效时，先在微信里打开「广州医科大电子校园卡」看一眼电费，再回来点刷新。";
     return;
   }
@@ -2504,9 +2504,12 @@ async function identRefresh() {
 const SESSION = { info: $("session-info"), when: $("session-when") };
 
 function sessionText(d) {
-  if (IS_ANDROID) return "手机端不能读取微信小程序会话，电费请用电脑端查。";
   if (!d) return "检测失败";
-  if (!d.wechat && !d.alive) return "没检测到微信进程。先打开微信、进小程序看一次电费。";
+  if (!d.wechat && !d.alive) {
+    return IS_ANDROID
+      ? "没连上微信：确认微信正在运行、wxcode 模块已启用且作用域勾了微信。"
+      : "没检测到微信进程。先打开微信、进小程序看一次电费。";
+  }
   if (d.alive) {
     const t = d.saved_at ? new Date(d.saved_at) : null;
     const hm = t ? t.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -2549,10 +2552,6 @@ async function sessionConnect() {
 
 function cardEnter() {
   if (!POWER.bal) return;
-  if (IS_ANDROID) {
-    setPill("card-state", "warn", "手机端不支持");
-    return;
-  }
   // 先把配置与楼栋落定再查余额：楼栋为空时查询会直接报「还没选楼栋」，顺序反了会白报一次错
   powerStatus()
     .then(() => powerBuildings(POWER.cfg && POWER.cfg.buildingid))
@@ -2560,19 +2559,10 @@ function cardEnter() {
   cardRefresh().then(() => {
     netfeeRefresh();
     identRefresh();
+    sessionRefresh();
   });
 
   billRefresh();
-  if (!IS_ANDROID) sessionRefresh();
-}
-
-if (IS_ANDROID) {
-  const sc = $("session-card");
-  if (sc) sc.hidden = true;
-  const note = $("android-card-note");
-  if (note) note.hidden = false;
-  const sec = $("sec-card");
-  if (sec) sec.classList.add("android-limited");
 }
 
 if (POWER.bal) {

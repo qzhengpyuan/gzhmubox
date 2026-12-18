@@ -1532,8 +1532,5 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
   .logview { max-height: 32vh; }
 }
 
-/* Android 拿不到微信会话：校园卡区只留一条说明 */
-#sec-card.android-limited .svcbody > .card:not(#android-card-note) { display: none; }
-
 /* 旧布局的工具栏/页签不再使用（保留选择器避免历史样式残留） */
 .toolbar, .tabs { display: none; }
