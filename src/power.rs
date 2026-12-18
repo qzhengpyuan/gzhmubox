@@ -277,6 +277,37 @@ use scan_android as plat;
 #[cfg(not(any(target_os = "linux", target_os = "android", all(windows, target_pointer_width = "64"))))]
 use scan_none as plat;
 
+#[cfg(any(target_os = "android", test))]
+fn valid_jsession(v: &str) -> bool {
+    v.len() == 32 && v.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
+#[cfg(any(target_os = "android", test))]
+fn sessions_from_cookie_db(path: &std::path::Path, host: &str) -> Vec<String> {
+    let Ok(conn) = rusqlite::Connection::open(path) else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT name, value FROM cookies WHERE host_key = ?1 OR host_key = ?2 OR host_key LIKE ?3",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map(
+        rusqlite::params![host, format!(".{host}"), format!("%{host}")],
+        |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
+    ) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for row in rows.flatten() {
+        let (Some(name), Some(value)) = row else { continue };
+        if name == "JSESSIONID" && valid_jsession(&value) && !out.iter().any(|x| x == &value) {
+            out.push(value);
+        }
+    }
+    out
+}
+
 #[cfg(target_os = "linux")]
 mod scan_linux {
     use std::fs;
@@ -544,9 +575,14 @@ mod scan_win {
 
 #[cfg(target_os = "android")]
 mod scan_android {
-    use std::time::Duration;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
 
     const BASE: &str = "http://127.0.0.1:8088";
+    const WECHAT_DATA: &str = "/data/data/com.tencent.mm";
+    static ROOT_OK: AtomicBool = AtomicBool::new(false);
 
     fn http_get(url: &str) -> Option<String> {
         let client = crate::http::blocking()
@@ -561,18 +597,136 @@ mod scan_android {
         resp.text().ok()
     }
 
+    fn sh_quote(s: &str) -> String {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+
+    fn su_bin() -> &'static Path {
+        for p in ["/system/bin/su", "/system/xbin/su"] {
+            let path = Path::new(p);
+            if path.exists() {
+                return path;
+            }
+        }
+        Path::new("su")
+    }
+
+    fn root_shell(script: &str, timeout: Duration) -> Option<std::process::Output> {
+        let mut child = Command::new(su_bin())
+            // app 的挂载命名空间看不到微信数据，必须用 -M 进全局命名空间
+            .arg("-M")
+            .arg("-c")
+            .arg(script)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .ok()?;
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => return child.wait_with_output().ok(),
+                Ok(None) => {
+                    if start.elapsed() >= timeout {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return None;
+                    }
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+            }
+        }
+    }
+
+    fn root_cookie_sessions() -> Vec<String> {
+        let dir = crate::paths::data_dir().join("power-cookies");
+        let _ = std::fs::remove_dir_all(&dir);
+        if std::fs::create_dir_all(&dir).is_err() {
+            return Vec::new();
+        }
+        let q = sh_quote(&dir.to_string_lossy());
+        // root 建的副本丢了 app 的 MCS 类别，要改回 app 的 context，app 才读得到
+        let script = format!(
+            "D={q}; rm -rf \"$D\"; mkdir -p \"$D\" && chmod 777 \"$D\" || exit 1; i=0; \
+             for f in {WECHAT_DATA}/app_xweb_data/*/Cookies {WECHAT_DATA}/app_xweb_data/Cookies \
+                      {WECHAT_DATA}/app_webview_com_tencent_mm/*/Cookies {WECHAT_DATA}/app_webview_com_tencent_mm/Cookies; do \
+               [ -f \"$f\" ] || continue; \
+               cp \"$f\" \"$D/db$i\" 2>/dev/null || continue; \
+               cp \"$f-wal\" \"$D/db$i-wal\" 2>/dev/null || true; \
+               cp \"$f-shm\" \"$D/db$i-shm\" 2>/dev/null || true; \
+               chmod 666 \"$D/db$i\" \"$D/db$i-wal\" \"$D/db$i-shm\" 2>/dev/null || true; \
+               i=$((i+1)); \
+             done; \
+             ctx=$(ls -Z \"$(dirname \"$D\")\" 2>/dev/null | cut -d' ' -f1); \
+             [ -n \"$ctx\" ] && chcon -R \"$ctx\" \"$D\" 2>/dev/null || true; \
+             echo \"__OK__$i\""
+        );
+        let Some(out) = root_shell(&script, Duration::from_secs(10)) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Vec::new();
+        };
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if !stdout.contains("__OK__") {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Vec::new();
+        }
+        ROOT_OK.store(true, Ordering::Relaxed);
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with("db") && !n.ends_with("-wal") && !n.ends_with("-shm"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        files.sort();
+        let mut out: Vec<String> = Vec::new();
+        for f in files {
+            for s in super::sessions_from_cookie_db(&f, "tsm.gzhmu.edu.cn") {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        out
+    }
+
+    fn root_wechat_running() -> bool {
+        if !ROOT_OK.load(Ordering::Relaxed) {
+            return false;
+        }
+        let script = "p=$(pidof com.tencent.mm 2>/dev/null); if [ -z \"$p\" ]; then p=$(ps -A 2>/dev/null | grep -m1 'com.tencent.mm' | awk '{print $2}'); fi; echo \"__OK__$p\"";
+        let Some(out) = root_shell(script, Duration::from_secs(2)) else {
+            return false;
+        };
+        let s = String::from_utf8_lossy(&out.stdout);
+        s.split_once("__OK__")
+            .map(|(_, rest)| !rest.trim().is_empty())
+            .unwrap_or(false)
+    }
+
     pub fn wechat_running() -> bool {
-        http_get(&format!("{BASE}/whoami")).is_some()
+        http_get(&format!("{BASE}/whoami")).is_some() || root_wechat_running()
     }
 
     pub fn candidate_sessions() -> Vec<String> {
+        let mut out = root_cookie_sessions();
         let Some(text) = http_get(&format!("{BASE}/cookies?host=tsm.gzhmu.edu.cn")) else {
-            return Vec::new();
+            return out;
         };
         let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
-            return Vec::new();
+            return out;
         };
-        let mut out: Vec<String> = Vec::new();
         for c in v["cookies"].as_array().into_iter().flatten() {
             if c["name"].as_str() != Some("JSESSIONID") {
                 continue;
@@ -580,7 +734,7 @@ mod scan_android {
             let Some(val) = c["value"].as_str() else {
                 continue;
             };
-            if val.len() == 32 && val.chars().all(|ch| ch.is_ascii_hexdigit()) && !out.iter().any(|x| x.as_str() == val) {
+            if super::valid_jsession(val) && !out.iter().any(|x| x.as_str() == val) {
                 out.push(val.to_string());
             }
         }
@@ -661,7 +815,7 @@ pub struct CardInfo {
     pub acc_status: String,
 }
 
-/// 微信是否可用：桌面上看 WeChatAppEx 进程，手机上问 wxcode 模块。
+/// 微信是否可用：桌面上看 WeChatAppEx 进程，手机上优先 root 读 Cookie，回退 wxcode。
 pub fn wechat_running() -> bool {
     plat::wechat_running()
 }
@@ -718,7 +872,7 @@ pub fn connect() -> Result<SessionStatus, String> {
                     "微信在运行，但内存里没找到这条会话。请先在微信里打开「广州医科大电子校园卡」小程序，点进电费页面看一眼，再回来点连接。".into()
                 }
             } else if cfg!(target_os = "android") {
-                "没检测到 wxcode 服务。确认微信正在运行、wxcode 模块已启用且作用域勾了微信。".into()
+                "没读到微信会话。确认微信正在运行并已打开过电子校园卡小程序；已 root 的设备首次请允许 gzhmubox 的 root 请求，或安装并启用 wxcode 模块。".into()
             } else {
                 "没检测到微信进程。先打开微信，进入「广州医科大电子校园卡」小程序，打开一次校园卡或电费页面，再回来点连接。".into()
             });
@@ -744,7 +898,7 @@ fn ensure_session() -> Result<String, String> {
             Ok(s)
         }
         None => Err(if cfg!(target_os = "android") {
-            "没找到可用的微信会话。先在微信里打开「广州医科大电子校园卡」看一眼电费，等约半分钟再点刷新。".into()
+            "没找到可用的微信会话。先在微信里打开「广州医科大电子校园卡」看一眼电费，等约半分钟再点刷新；已 root 的设备请允许 root 请求（或启用 wxcode）。".into()
         } else {
             "没找到可用的微信会话。请在微信里打开「广州医科大电子校园卡」看一眼电费，再点刷新。".into()
         }),
@@ -1223,4 +1377,48 @@ pub fn days_left(history: &[DayPoint], balance: f64) -> Option<f64> {
         return None;
     }
     Some(balance / per_day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_db(name: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("gzhmubox-{name}-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        p
+    }
+
+    #[test]
+    fn reads_jsessionid_from_cookie_db() {
+        let p = temp_db("cookie");
+        {
+            let conn = rusqlite::Connection::open(&p).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE cookies (host_key TEXT, name TEXT, value TEXT);\
+                 INSERT INTO cookies VALUES ('tsm.gzhmu.edu.cn', 'JSESSIONID', '0123456789abcdef0123456789abcdef');\
+                 INSERT INTO cookies VALUES ('.tsm.gzhmu.edu.cn', 'JSESSIONID', 'ABCDEF0123456789abcdef0123456789');\
+                 INSERT INTO cookies VALUES ('other.example', 'JSESSIONID', 'ffffffffffffffffffffffffffffffff');\
+                 INSERT INTO cookies VALUES ('tsm.gzhmu.edu.cn', 'other', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee');\
+                 INSERT INTO cookies VALUES ('tsm.gzhmu.edu.cn', 'JSESSIONID', 'short');"
+            ).unwrap();
+        }
+        let got = sessions_from_cookie_db(&p, "tsm.gzhmu.edu.cn");
+        assert_eq!(
+            got,
+            vec![
+                "0123456789abcdef0123456789abcdef".to_string(),
+                "ABCDEF0123456789abcdef0123456789".to_string()
+            ]
+        );
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn missing_cookie_table_is_empty() {
+        let p = temp_db("nocookie");
+        rusqlite::Connection::open(&p).unwrap();
+        assert!(sessions_from_cookie_db(&p, "tsm.gzhmu.edu.cn").is_empty());
+        let _ = std::fs::remove_file(&p);
+    }
 }

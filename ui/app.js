@@ -2507,7 +2507,7 @@ function sessionText(d) {
   if (!d) return "检测失败";
   if (!d.wechat && !d.alive) {
     return IS_ANDROID
-      ? "没连上微信：确认微信正在运行、wxcode 模块已启用且作用域勾了微信。"
+      ? "没连上微信：点「连接微信」会自动读取；已 root 的设备会请求一次 root 权限。"
       : "没检测到微信进程。先打开微信、进小程序看一次电费。";
   }
   if (d.alive) {
