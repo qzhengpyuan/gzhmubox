@@ -698,6 +698,8 @@ tr:hover .bodymark.none { opacity: .9; }
 .form label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--md-on-surface-variant); }
 .form input[type=text], .form input[type=password] { height: 34px; width: 168px; }
 .form .cb { color: var(--md-on-surface); }
+.session-actions { align-items: center; }
+.form button.session-help { flex: 0 0 30px; width: 30px; min-width: 30px; height: 30px; padding: 0; font-weight: 600; }
 .devices { margin-top: 10px; }
 .devices .devrow { border-top: 1px solid var(--md-outline-variant); padding: 8px 0; }
 .devices .devrow:first-child { border-top: none; }
@@ -1200,6 +1202,18 @@ html[data-theme="night-blue"] .kbgrid .kbblock {
 .overlay .hint { color: color-mix(in srgb, var(--md-inverse-on-surface) 70%, transparent); }
 .overlay .ovwrap { flex: 1; min-height: 0; display: flex; position: relative; }
 .overlay .ovbody { flex: 1; min-width: 0; overflow: auto; padding: 0 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+.overlay.helpov { background: var(--md-surface); color: var(--md-on-surface); }
+.overlay.helpov .ovbar { color: var(--md-on-surface); background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); }
+.overlay.helpov .hint { color: var(--md-on-surface-variant); }
+.helpbody { max-width: 820px; margin: 0 auto; padding: 18px 0 28px; }
+.helpbody > .hint { margin: 0 0 14px; }
+.helpcard { background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-lg); padding: 14px 16px; margin-bottom: 12px; }
+.helptitle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 14px; }
+.helptag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--md-shape-full); font-size: 11px; font-weight: 500; color: var(--md-on-primary-container); background: var(--md-primary-container); }
+.helptag.muted { color: var(--md-on-surface-variant); background: var(--md-surface-container-high); }
+.helpcard ol { margin: 10px 0 0; padding-left: 20px; color: var(--md-on-surface); font-size: 13px; line-height: 1.8; }
+.helpcard ol li { margin: 4px 0; }
+.helpcard .hint { margin: 8px 0 0; }
 .overlay.fit .ovbody { display: flex; align-items: center; justify-content: center; }
 .overlay .ovcanvas { position: relative; display: inline-block; }
 .overlay .ovcanvas img { display: block; }

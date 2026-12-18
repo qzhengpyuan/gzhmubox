@@ -2568,6 +2568,15 @@ function cardEnter() {
 if (POWER.bal) {
   $("btn-power-refresh").addEventListener("click", () => powerRefresh(false));
   if ($("btn-session-connect")) $("btn-session-connect").addEventListener("click", sessionConnect);
+  const helpBtn = $("btn-session-help"), helpOv = $("session-help");
+  if (helpBtn && helpOv) {
+    if (IS_ANDROID) helpBtn.hidden = false;
+    const closeHelp = () => { helpOv.hidden = true; };
+    helpBtn.addEventListener("click", () => { helpOv.hidden = false; });
+    $("btn-session-help-close").addEventListener("click", closeHelp);
+    helpOv.addEventListener("click", (e) => { if (e.target === helpOv) closeHelp(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeHelp(); });
+  }
   $("btn-card-refresh").addEventListener("click", () => {
     powerRefresh(false); cardRefresh().then(() => { netfeeRefresh(); identRefresh(); }); billRefresh();
   });

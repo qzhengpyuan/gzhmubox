@@ -331,9 +331,9 @@
             <span class="hint" id="session-when"></span>
           </div>
           <div class="hint" id="session-info">检测中…</div>
-          <div class="form">
+          <div class="form session-actions">
             <button id="btn-session-connect" class="mini">连接微信</button>
-
+            <button id="btn-session-help" class="mini session-help" aria-label="连接方式说明" title="连接方式说明" hidden>?</button>
           </div>
         </div>
 
@@ -815,6 +815,51 @@
     <span id="st-right"></span>
   </footer>
   <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+</div>
+<div id="session-help" class="overlay helpov" hidden>
+  <div class="ovbar">
+    <span class="ovtitle">微信会话怎么连</span>
+    <span class="ovsp"></span>
+    <button class="mini" id="btn-session-help-close">关闭</button>
+  </div>
+  <div class="ovwrap">
+    <div class="ovbody">
+      <div class="helpbody">
+        <p class="hint">校园卡、电费、网费要用微信里「广州医科大电子校园卡」小程序保存的登录会话。先在微信打开这个小程序看一眼余额或电费，约半分钟后再回广医box点「连接微信」。下面三种方式按设备选一种。</p>
+
+        <div class="helpcard">
+          <div class="helptitle"><span>有 root：直接读微信 Cookies</span><span class="helptag">推荐</span></div>
+          <ol>
+            <li>手机已用 KernelSU、SukiSU、Magisk 或 APatch 等取得 root。</li>
+            <li>保持微信已登录，并打开过「广州医科大电子校园卡」小程序。</li>
+            <li>回广医box校园卡页点「连接微信」；首次会弹 root 授权，选允许。</li>
+          </ol>
+          <div class="hint">不用装 wxcode，也不用 LSPosed，最省事。只支持读取本机微信的会话。</div>
+        </div>
+
+        <div class="helpcard">
+          <div class="helptitle"><span>有 root：wxcode 模块</span><span class="helptag muted">LSPosed / Vector</span></div>
+          <ol>
+            <li>在 LSPosed、Vector 等框架里安装并启用 wxcode（2.1.0 及以上），作用域勾选微信。</li>
+            <li>重启微信，打开「广州医科大电子校园卡」小程序。</li>
+            <li>回广医box点「连接微信」；应用会访问本机 127.0.0.1:8088 取会话。</li>
+          </ol>
+          <div class="hint">适合已经装了 root Xposed 框架的设备；没有 root 时不能直接用这个模块。</div>
+        </div>
+
+        <div class="helpcard">
+          <div class="helptitle"><span>没有 root：NPatch 修补微信 + wxcode</span><span class="helptag muted">免 root</span></div>
+          <ol>
+            <li>先备份微信聊天记录。修补后的微信签名和原版不同，安装前要先卸载原版微信，卸载会清掉本机数据。</li>
+            <li>用 NPatch 管理器或 jar，把 wxcode 的 APK 嵌入微信安装包（本地模式或集成模式）；微信是分包安装时要把 base 和所有 split 一起修补。</li>
+            <li>安装修补后的微信，登录并打开「广州医科大电子校园卡」小程序。</li>
+            <li>回广医box点「连接微信」；应用会从本机 127.0.0.1:8088 读取会话，不需要 root。</li>
+          </ol>
+          <div class="hint">微信会校验签名并进行账号风控，修补版可能触发登录验证、闪退或支付/小程序异常；建议先用备用机或小号试。NPatch 官方也说明腾讯系应用不保证可用。</div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 <script src="app.js"></script>
 </body>
