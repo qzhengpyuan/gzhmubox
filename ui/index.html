@@ -845,6 +845,9 @@
             <li>回广医box点「连接微信」；应用会访问本机 127.0.0.1:8088 取会话。</li>
           </ol>
           <div class="hint">适合已经装了 root Xposed 框架的设备；没有 root 时不能直接用这个模块。</div>
+          <div class="helplinks">
+            <button class="mini" data-help-url="https://github.com/xiaojinwen/wxcode">wxcode 仓库</button>
+          </div>
         </div>
 
         <div class="helpcard">
@@ -856,7 +859,11 @@
             <li>回广医box点「连接微信」；应用会从本机 127.0.0.1:8088 读取会话，不需要 root。</li>
           </ol>
           <div class="hint">微信会校验签名并进行账号风控，修补版可能触发登录验证、闪退或支付/小程序异常；建议先用备用机或小号试。NPatch 官方也说明腾讯系应用不保证可用。</div>
+          <div class="helplinks">
+            <button class="mini" data-help-url="https://github.com/7723mod/NPatch">NPatch 仓库</button>
+          </div>
         </div>
+        <div class="hint" id="help-link-msg" aria-live="polite"></div>
       </div>
     </div>
   </div>

@@ -2576,6 +2576,16 @@ if (POWER.bal) {
     $("btn-session-help-close").addEventListener("click", closeHelp);
     helpOv.addEventListener("click", (e) => { if (e.target === helpOv) closeHelp(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeHelp(); });
+    const helpMsg = $("help-link-msg");
+    helpOv.querySelectorAll("[data-help-url]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const url = btn.dataset.helpUrl;
+        if (helpMsg) helpMsg.textContent = "";
+        callCmd("cmd_open_url", { url }).then((r) => {
+          if (!r.ok && helpMsg) helpMsg.textContent = (r.error || "打不开链接") + "，地址 " + url;
+        });
+      });
+    });
   }
   $("btn-card-refresh").addEventListener("click", () => {
     powerRefresh(false); cardRefresh().then(() => { netfeeRefresh(); identRefresh(); }); billRefresh();
