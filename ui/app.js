@@ -2200,39 +2200,67 @@ function powerDays(h, bal) {
   return bal / (spent / days);
 }
 
-/// 余额趋势：近 30 天折线（余额上跳的点标成充值）。数据来自 power-history.json，刷新一次记一天
+/// 余额趋势：本机每天一条快照。x 轴按真实日期排，每个点都画出来（悬停看日期与余额），充值点标红
 function powerTrend(h) {
   if (!POWER.chart) return;
-  const t = (h || []).filter((p) => p && p.date && isFinite(Number(p.balance))).slice(-30);
+  const t = (h || [])
+    .filter((p) => p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || "")) && isFinite(Number(p.balance)))
+    .slice(-30);
+  POWER.hist = t;
   if (t.length < 2) {
     POWER.chart.innerHTML = "";
     POWER.chart.hidden = true;
     return;
   }
   POWER.chart.hidden = false;
-  const W = 320, H = 92, padL = 30, padR = 10, padT = 10, padB = 18;
+  const W = Math.max(260, Math.round(POWER.chart.clientWidth || 320));
+  const H = 92, padL = 34, padR = 12, padT = 10, padB = 22;
+  const ts = t.map((p) => Date.parse(p.date + "T00:00:00"));
+  const t0 = ts[0], t1 = ts[ts.length - 1];
+  const span = t1 > t0 ? t1 - t0 : 1;
   const vals = t.map((p) => Number(p.balance));
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (hi - lo < 1) { const mid = (hi + lo) / 2; lo = mid - 0.5; hi = mid + 0.5; }
-  const x = (i) => padL + (i * (W - padL - padR)) / (t.length - 1);
+  const x = (i) => padL + ((ts[i] - t0) * (W - padL - padR)) / span;
   const y = (v) => padT + ((hi - v) * (H - padT - padB)) / (hi - lo);
-  const pts = t.map((p, i) => x(i).toFixed(1) + "," + y(Number(p.balance)).toFixed(1));
-  const daily = (vals[0] - vals[vals.length - 1]) / (t.length - 1);
+  const pts = t.map((p, i) => x(i).toFixed(1) + "," + y(vals[i]).toFixed(1));
+  let spent = 0, spentDays = 0;
+  for (let i = 1; i < t.length; i++) {
+    if (vals[i] < vals[i - 1]) {
+      spent += vals[i - 1] - vals[i];
+      spentDays += (ts[i] - ts[i - 1]) / 86400000;
+    }
+  }
+  const daily = spentDays > 0 ? spent / spentDays : 0;
   const ups = [];
   for (let i = 1; i < t.length; i++) if (vals[i] > vals[i - 1] + 0.01) ups.push(i);
-  const dots = ups.map((i) => '<circle class="trc" cx="' + x(i).toFixed(1) + '" cy="' + y(vals[i]).toFixed(1) + '" r="3"><title>' + t[i].date + " 充值 " + powerMoney(vals[i]) + "</title></circle>").join("");
+  const dots = t.map((p, i) => {
+    const up = ups.includes(i);
+    return '<circle class="' + (up ? "trc" : "trdot") + '" cx="' + x(i).toFixed(1) + '" cy="' + y(vals[i]).toFixed(1) +
+      '" r="' + (up ? 3 : 2.1) + '"><title>' + esc(p.date + " · " + powerMoney(vals[i]) + (up ? " · 充值" : "")) + "</title></circle>";
+  }).join("");
+  const labels = [];
+  labels.push('<text class="trlab" x="' + padL + '" y="' + (H - 6) + '" text-anchor="start">' + esc(t[0].date.slice(5)) + "</text>");
+  let lastRight = padL + 24;
+  for (let i = 1; i < t.length - 1; i++) {
+    const lx = x(i);
+    if (lx - lastRight >= 12 && (W - padR) - lx >= 24) {
+      labels.push('<text class="trlab" x="' + lx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(t[i].date.slice(5)) + "</text>");
+      lastRight = lx + 24;
+    }
+  }
+  labels.push('<text class="trlab" x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(t[t.length - 1].date.slice(5)) + "</text>");
   POWER.chart.innerHTML =
     '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="余额趋势">' +
     '<path class="trarea" d="M' + x(0).toFixed(1) + "," + (H - padB) + " L" + pts.join(" L") + " L" + x(t.length - 1).toFixed(1) + "," + (H - padB) + ' Z"></path>' +
     '<polyline class="trline" points="' + pts.join(" ") + '"></polyline>' +
-    '<circle class="trnow" cx="' + x(t.length - 1).toFixed(1) + '" cy="' + y(vals[vals.length - 1]).toFixed(1) + '" r="3.2"></circle>' +
     dots +
-    '<text class="trlab" x="2" y="' + (y(hi) + 6).toFixed(1) + '">' + hi.toFixed(0) + "</text>" +
-    '<text class="trlab" x="2" y="' + (y(lo) + 2).toFixed(1) + '">' + lo.toFixed(0) + "</text>" +
-    '<text class="trlab" x="' + padL + '" y="' + (H - 4) + '">' + t[0].date.slice(5) + "</text>" +
-    '<text class="trlab trlab-r" x="' + (W - padR) + '" y="' + (H - 4) + '">' + t[t.length - 1].date.slice(5) + "</text>" +
+    '<text class="trlab" x="2" y="' + (y(hi) + 4).toFixed(1) + '">' + hi.toFixed(0) + "</text>" +
+    '<text class="trlab" x="2" y="' + (y(lo) + 4).toFixed(1) + '">' + lo.toFixed(0) + "</text>" +
+    labels.join("") +
     "</svg>" +
-    '<div class="trnote">近 ' + t.length + " 天 · " + (daily > 0 ? "日均 " + powerMoney(daily) : "余额没有净减少") +
+    '<div class="trnote">近 ' + t.length + " 条快照（" + esc(t[0].date) + " ~ " + esc(t[t.length - 1].date) + "） · " +
+    (daily > 0 ? "日均 " + powerMoney(daily) : "余额没有净减少") +
     (ups.length ? " · 充值 " + ups.length + " 次" : "") + "</div>";
 }
 
@@ -4262,29 +4290,127 @@ function renderUsage(u) {
   renderTrend();
 }
 
-// 用量趋势：本机每天记一条快照（cmd_net_usage 时写），这里画成折线
+// 用量趋势：登录自助服务用月度账单（真实历史，近 12 个月）；否则退回本机快照
+const TREND = { bills: null, billsAt: 0, loading: null, seq: 0 };
+const TREND_TTL = 10 * 60 * 1000;
+
+async function trendBills() {
+  if (TREND.bills && Date.now() - TREND.billsAt < TREND_TTL) return TREND.bills;
+  if (TREND.loading) return TREND.loading;
+  const p = (async () => {
+    const r = await invoke("cmd_self_bills_all").catch(() => null);
+    if (!r || !r.ok) return null;
+    const rows = ((r.data && r.data.rows) || [])
+      .filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.start || "")) && isFinite(Number(x.flow_mb)))
+      .slice()
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    TREND.bills = rows;
+    TREND.billsAt = Date.now();
+    return rows;
+  })();
+  TREND.loading = p;
+  try { return await p; } finally { if (TREND.loading === p) TREND.loading = null; }
+}
+
+// x 轴按真实日期等比排布，每个点带悬停说明；pts[i].brk 表示从这里断开（计费周期重置）
+function trendSpark(pts, opts) {
+  const W = Math.max(240, Math.round(opts.width || 600));
+  const H = 44, padL = 4, padR = 4, padT = 10, padB = 10;
+  const ts = pts.map((p) => Date.parse(p.date + "T00:00:00"));
+  const t0 = ts[0], t1 = ts[ts.length - 1];
+  const span = t1 > t0 ? t1 - t0 : 1;
+  const xs = ts.map((t) => padL + ((t - t0) * (W - padL - padR)) / span);
+  const vs = pts.map((p) => p.value);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < 1e-6) { const d = Math.abs(hi) > 1e-6 ? Math.abs(hi) * 0.2 : 1; lo -= d; hi += d; }
+  const y = (v) => padT + ((hi - v) * (H - padT - padB)) / (hi - lo);
+  const segs = [];
+  let cur = [0];
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].brk) { segs.push(cur); cur = [i]; } else cur.push(i);
+  }
+  segs.push(cur);
+  const lines = segs.filter((s) => s.length > 1)
+    .map((s) => '<polyline points="' + s.map((i) => xs[i].toFixed(1) + "," + y(vs[i]).toFixed(1)).join(" ") + '"></polyline>').join("");
+  const dots = pts.map((p, i) =>
+    '<circle class="sdot" cx="' + xs[i].toFixed(1) + '" cy="' + y(vs[i]).toFixed(1) + '" r="2.2"><title>' + esc(p.title || p.date) + "</title></circle>"
+  ).join("");
+  return '<div class="cardline sp"><span class="hint">' + esc(opts.left) + "</span>" +
+    '<span class="hint">' + esc(opts.peak) + "</span></div>" +
+    '<svg viewBox="0 0 ' + W + " " + H + '" class="spark" role="img" aria-label="' + esc(opts.aria || "用量趋势") + '">' +
+    lines + dots + "</svg>" +
+    '<div class="cardline sp"><span class="hint">' + esc(opts.right[0]) + '</span><span class="hint">' + esc(opts.right[1]) + "</span></div>" +
+    (opts.note ? '<div class="hint">' + esc(opts.note) + "</div>" : "");
+}
+
 async function renderTrend() {
   const box = $("net-trend");
   if (!box) return;
-  const r = await invoke("cmd_net_history").catch(() => null);
-  const pts = (r && r.ok ? r.data : []).slice(-30);
-  if (pts.length < 2) {
-    box.innerHTML = '<div class="hint">用量趋势：再查几天就有曲线了（每天一条快照）</div>';
+  const seq = ++TREND.seq;
+  const stale = () => !box.isConnected || box.dataset.seq !== String(seq);
+  box.dataset.seq = String(seq);
+
+  const drawLocal = async (note) => {
+    const r = await invoke("cmd_net_history").catch(() => null);
+    if (stale()) return;
+    const all = (r && r.ok ? r.data : []).slice(-30)
+      .filter((p) => p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || "")) && isFinite(Number(p.used_gb)));
+    if (all.length < 2) {
+      box.innerHTML = '<div class="hint">用量趋势：再查几天就有曲线了（每天一条快照）</div>';
+      return;
+    }
+    const pts = all.map((p, i) => {
+      const v = Number(p.used_gb) || 0;
+      return {
+        date: p.date,
+        value: v,
+        brk: i > 0 && v < (Number(all[i - 1].used_gb) || 0) - 0.05,
+        title: p.date + " 已用 " + v.toFixed(2) + " GB",
+      };
+    });
+    const peak = Math.max(...pts.map((p) => p.value));
+    box.innerHTML = trendSpark(pts, {
+      width: box.clientWidth || 600,
+      left: "本机用量快照（" + pts.length + " 天）",
+      peak: peak.toFixed(2) + " GB 峰值",
+      right: [String(all[0].date).slice(5), String(all[all.length - 1].date).slice(5)],
+      aria: "本机用量趋势",
+      note,
+    });
+  };
+
+  if (ACC.logged) {
+    let rows = TREND.bills;
+    if (!rows || Date.now() - TREND.billsAt >= TREND_TTL) {
+      box.innerHTML = '<div class="hint">正在读取月度账单…</div>';
+      rows = await trendBills().catch(() => null);
+      if (stale()) return;
+    }
+    if (rows && rows.length >= 2) {
+      const use = rows.slice(-12);
+      const pts = use.map((x) => {
+        const gb = Number(x.flow_mb) / 1024;
+        const month = String(x.start).slice(0, 7);
+        return {
+          date: x.start,
+          value: gb,
+          title: month + " 用量 " + gb.toFixed(2) + " GB · " + (Number(x.money) || 0).toFixed(2) + " 元",
+        };
+      });
+      const peak = Math.max(...pts.map((p) => p.value));
+      box.innerHTML = trendSpark(pts, {
+        width: box.clientWidth || 600,
+        left: "月度用量（近 " + use.length + " 个月）",
+        peak: peak.toFixed(2) + " GB 峰值",
+        right: [String(use[0].start).slice(0, 7), String(use[use.length - 1].start).slice(0, 7)],
+        aria: "月度流量趋势",
+      });
+      return;
+    }
+    await drawLocal("月度账单暂不可用，显示本机快照");
     return;
   }
-  const W = 100, H = 28;
-  const ys = pts.map((p) => Number(p.used_gb) || 0);
-  const max = Math.max(...ys), min = Math.min(...ys);
-  const span = max - min || 1;
-  const step = W / (pts.length - 1);
-  const d = ys.map((y, i) => `${(i * step).toFixed(1)},${(H - ((y - min) / span) * (H - 4) - 2).toFixed(1)}`).join(" ");
-  const first = pts[0].date.slice(5), last = pts[pts.length - 1].date.slice(5);
-  box.innerHTML =
-    `<div class="cardline sp"><span class="hint">已用流量趋势（${pts.length} 天）</span>` +
-    `<span class="hint">${esc(max.toFixed(2))} GB 峰值</span></div>` +
-    `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="spark">` +
-    `<polyline points="${d}" vector-effect="non-scaling-stroke"/></svg>` +
-    `<div class="cardline sp"><span class="hint">${esc(first)}</span><span class="hint">${esc(last)}</span></div>`;
+  await drawLocal("登录自助服务后可看近 12 个月月度用量");
 }
 
 // 渲染：在线设备（本机那行给「断开」）
@@ -4420,6 +4546,7 @@ async function netRefreshAll() {
 }
 
 $("btn-net-refresh").addEventListener("click", () => {
+  TREND.billsAt = 0;
   netRefreshAll();
   if (ACC && ACC.logged !== undefined) accRefresh();
 });
@@ -4725,12 +4852,14 @@ async function accStatus() {
     accMsg("acc-login-msg", "");
     accFillLoginFromNet();
     accRefreshCaptcha("login");
+    if ($("net-trend")) renderTrend();
     return false;
   }
   accMsg("acc-login-msg", "");
   accStampSession(true, s.account ? `已登录 · ${s.account}` : "已登录");
   accStampLast("已同步");
   accRenderOverview(s);
+  if ($("net-trend")) renderTrend();
   return true;
 }
 
@@ -4888,6 +5017,7 @@ async function accRefresh() {
   const btn = $("btn-acc-refresh");
   if (btn) btn.disabled = true;
   try {
+    TREND.billsAt = 0;
     const ok = await accStatus();
     if (ok) {
       ACC.loaded = {};
@@ -5607,5 +5737,14 @@ function initAcc() {
   $("btn-acc-ex-cap").addEventListener("click", () => accRefreshCaptcha("ex"));
   $("acc-ex-capimg").addEventListener("click", () => accRefreshCaptcha("ex"));
 }
+
+let chartResizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(() => {
+    if (POWER.hist && POWER.hist.length >= 2 && POWER.chart && !POWER.chart.hidden) powerTrend(POWER.hist);
+    if ($("net-trend")) renderTrend();
+  }, 150);
+});
 
 initAcc();
