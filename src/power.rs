@@ -284,19 +284,31 @@ fn valid_jsession(v: &str) -> bool {
 
 #[cfg(any(target_os = "android", test))]
 fn sessions_from_cookie_db(path: &std::path::Path, host: &str) -> Vec<String> {
-    let Ok(conn) = rusqlite::Connection::open(path) else {
-        return Vec::new();
+    let conn = match rusqlite::Connection::open(path) {
+        Ok(c) => c,
+        Err(e) => {
+            crate::logs::warn("power_root", format!("打开 {} 失败：{e}", path.display()));
+            return Vec::new();
+        }
     };
-    let Ok(mut stmt) = conn.prepare(
+    let mut stmt = match conn.prepare(
         "SELECT name, value FROM cookies WHERE host_key = ?1 OR host_key = ?2 OR host_key LIKE ?3",
-    ) else {
-        return Vec::new();
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            crate::logs::warn("power_root", format!("查询 {} 失败：{e}", path.display()));
+            return Vec::new();
+        }
     };
-    let Ok(rows) = stmt.query_map(
+    let rows = match stmt.query_map(
         rusqlite::params![host, format!(".{host}"), format!("%{host}")],
         |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
-    ) else {
-        return Vec::new();
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            crate::logs::warn("power_root", format!("取行 {} 失败：{e}", path.display()));
+            return Vec::new();
+        }
     };
     let mut out: Vec<String> = Vec::new();
     for row in rows.flatten() {
@@ -583,6 +595,7 @@ mod scan_android {
     const BASE: &str = "http://127.0.0.1:8088";
     const WECHAT_DATA: &str = "/data/data/com.tencent.mm";
     static ROOT_OK: AtomicBool = AtomicBool::new(false);
+    static ROOT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn http_get(url: &str) -> Option<String> {
         let client = crate::http::blocking()
@@ -612,7 +625,8 @@ mod scan_android {
     }
 
     fn root_shell(script: &str, timeout: Duration) -> Option<std::process::Output> {
-        let mut child = Command::new(su_bin())
+        let su = su_bin();
+        let mut child = match Command::new(su)
             // app 的挂载命名空间看不到微信数据，必须用 -M 进全局命名空间
             .arg("-M")
             .arg("-c")
@@ -621,15 +635,37 @@ mod scan_android {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .ok()?;
+        {
+            Ok(c) => c,
+            Err(e) => {
+                crate::logs::warn("power_root", format!("启动 su 失败（{}）：{e}", su.display()));
+                return None;
+            }
+        };
         let start = Instant::now();
         loop {
             match child.try_wait() {
-                Ok(Some(_)) => return child.wait_with_output().ok(),
+                Ok(Some(_)) => {
+                    let out = child.wait_with_output().ok();
+                    if let Some(o) = &out {
+                        if !o.status.success() || !o.stderr.is_empty() {
+                            crate::logs::warn(
+                                "power_root",
+                                format!(
+                                    "su 退出 {:?} stderr={}",
+                                    o.status.code(),
+                                    trim_log(&String::from_utf8_lossy(&o.stderr)),
+                                ),
+                            );
+                        }
+                    }
+                    return out;
+                }
                 Ok(None) => {
                     if start.elapsed() >= timeout {
                         let _ = child.kill();
                         let _ = child.wait();
+                        crate::logs::warn("power_root", format!("su 超时 {}ms", timeout.as_millis()));
                         return None;
                     }
                     std::thread::sleep(Duration::from_millis(40));
@@ -644,13 +680,10 @@ mod scan_android {
     }
 
     fn root_cookie_sessions() -> Vec<String> {
+        let _guard = ROOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = crate::paths::data_dir().join("power-cookies");
-        let _ = std::fs::remove_dir_all(&dir);
-        if std::fs::create_dir_all(&dir).is_err() {
-            return Vec::new();
-        }
         let q = sh_quote(&dir.to_string_lossy());
-        // root 建的副本丢了 app 的 MCS 类别，要改回 app 的 context，app 才读得到
+        // root 建的副本属主是 root、还丢了 app 的 MCS 类别；不改回 app 的属主和 context，app 读不到也删不掉
         let script = format!(
             "D={q}; rm -rf \"$D\"; mkdir -p \"$D\" && chmod 777 \"$D\" || exit 1; i=0; \
              for f in {WECHAT_DATA}/app_xweb_data/*/Cookies {WECHAT_DATA}/app_xweb_data/Cookies \
@@ -662,43 +695,62 @@ mod scan_android {
                chmod 666 \"$D/db$i\" \"$D/db$i-wal\" \"$D/db$i-shm\" 2>/dev/null || true; \
                i=$((i+1)); \
              done; \
-             ctx=$(ls -Z \"$(dirname \"$D\")\" 2>/dev/null | cut -d' ' -f1); \
+             uid=$(stat -c %u \"$(dirname \"$D\")\" 2>/dev/null); [ -n \"$uid\" ] && chown -R \"$uid:$uid\" \"$D\" 2>/dev/null || true; ctx=$(stat -c %C \"$(dirname \"$D\")\" 2>/dev/null); \
              [ -n \"$ctx\" ] && chcon -R \"$ctx\" \"$D\" 2>/dev/null || true; \
              echo \"__OK__$i\""
         );
         let Some(out) = root_shell(&script, Duration::from_secs(10)) else {
+            crate::logs::warn("power_root", "root 读取失败，无输出");
             let _ = std::fs::remove_dir_all(&dir);
             return Vec::new();
         };
         let stdout = String::from_utf8_lossy(&out.stdout);
         if !stdout.contains("__OK__") {
+            crate::logs::warn("power_root", format!("root 输出无 __OK__：{}", trim_log(&stdout)));
             let _ = std::fs::remove_dir_all(&dir);
             return Vec::new();
         }
         ROOT_OK.store(true, Ordering::Relaxed);
-        let mut files: Vec<_> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .map(|n| n.starts_with("db") && !n.ends_with("-wal") && !n.ends_with("-shm"))
-                    .unwrap_or(false)
-            })
-            .collect();
+        let mut files: Vec<_> = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|n| n.starts_with("db") && !n.ends_with("-wal") && !n.ends_with("-shm"))
+                        .unwrap_or(false)
+                })
+                .collect(),
+            Err(e) => {
+                crate::logs::warn("power_root", format!("读目录失败：{e:?}"));
+                Vec::new()
+            }
+        };
         files.sort();
         let mut out: Vec<String> = Vec::new();
-        for f in files {
-            for s in super::sessions_from_cookie_db(&f, "tsm.gzhmu.edu.cn") {
+        for f in &files {
+            for s in super::sessions_from_cookie_db(f, "tsm.gzhmu.edu.cn") {
                 if !out.contains(&s) {
                     out.push(s);
                 }
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+        if files.is_empty() {
+            crate::logs::warn("power_root", "root 没复制到微信 Cookie 库");
+        } else if out.is_empty() {
+            crate::logs::warn("power_root", "微信 Cookie 库里没有可用的会话");
+        } else {
+            crate::logs::info("power_root", format!("从微信 Cookie 读到 {} 条会话", out.len()));
+        }
         out
+    }
+
+    fn trim_log(s: &str) -> String {
+        let one = s.replace(['\r', '\n'], " ");
+        let cut: String = one.chars().take(200).collect();
+        cut
     }
 
     fn root_wechat_running() -> bool {
