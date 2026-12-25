@@ -308,6 +308,7 @@ async fn cmd_net_login(app: tauri::AppHandle, account: String, password: String,
         .map_err(|e| e.to_string())?
         .map_err(|e| e)?;
     if out.ok {
+        gzhmubox::net_auto::resume();
         if let Err(e) = cmd_net_save(account, password, remember) {
             let _ = e; // 保存失败不影响登录结果
         }
@@ -320,12 +321,24 @@ async fn cmd_net_login(app: tauri::AppHandle, account: String, password: String,
 
 #[tauri::command]
 async fn cmd_net_logout(app: tauri::AppHandle) -> Result<Resp<String>, String> {
+    gzhmubox::net_auto::pause();
     let r = tauri::async_runtime::spawn_blocking(gzhmubox::net::logout)
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e)?;
     let _ = app.emit("net-changed", ());
     Ok(ok(r))
+}
+
+#[tauri::command]
+fn cmd_net_auto_get() -> Result<Resp<bool>, String> {
+    Ok(ok(gzhmubox::net_auto::is_enabled()))
+}
+
+#[tauri::command]
+fn cmd_net_auto_set(on: bool) -> Result<Resp<bool>, String> {
+    gzhmubox::net_auto::set_enabled(on);
+    Ok(ok(on))
 }
 
 #[tauri::command]
@@ -2298,6 +2311,8 @@ pub fn run() {
             cmd_cred_clear_all,
             cmd_net_login,
             cmd_net_logout,
+            cmd_net_auto_get,
+            cmd_net_auto_set,
             cmd_net_devices,
             cmd_net_status,
             cmd_net_diag,
@@ -2392,6 +2407,7 @@ pub fn run() {
             crate::paths::set(dir.clone());
             crate::logs::init(dir.clone());
             crate::logs::install_panic_hook();
+            crate::net_auto::start(app.handle().clone());
             let state = match App::new(dir.clone()) {
                 Ok(v) => Arc::new(v),
                 Err(e) => {

@@ -4573,6 +4573,7 @@ let netAutoPaused = false;
 $("net-auto").addEventListener("change", () => {
   const on = $("net-auto").checked;
   localStorage.setItem(NET_AUTO_KEY, on ? "1" : "0");
+  invoke("cmd_net_auto_set", { on }).catch(() => {});
   if (!on) return;
   netAutoPaused = false;
   const account = NET.account.value.trim();
@@ -4619,8 +4620,25 @@ setInterval(() => { if (document.visibilityState === "visible") netAutoTick(); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") netAutoTick(); });
 window.addEventListener("focus", () => netAutoTick());
 setTimeout(() => netAutoTick(), 1000);
+listen("net-changed", () => {
+  if (state.sec === "net") netRefreshAll();
+});
+
+async function netAutoSync() {
+  let on = localStorage.getItem(NET_AUTO_KEY) === "1";
+  if (localStorage.getItem(NET_AUTO_KEY) === null) {
+    const r = await invoke("cmd_net_auto_get").catch(() => null);
+    if (r && r.ok) {
+      on = !!r.data;
+      localStorage.setItem(NET_AUTO_KEY, on ? "1" : "0");
+      $("net-auto").checked = on;
+    }
+  }
+  invoke("cmd_net_auto_set", { on }).catch(() => {});
+}
 
 // 启动时查一次：上次登录过没有
+netAutoSync();
 
 initTheme();
 loadColWidths();

@@ -14,6 +14,7 @@ pub mod http;
 pub mod keywords;
 pub mod logs;
 pub mod net;
+pub mod net_auto;
 pub mod usage;
 pub mod update;
 pub mod webvpn;

@@ -126,6 +126,8 @@
       return { ok: true, data: { ...base, online: true, phase: "online" } };
     }
     if (cmd === "cmd_net_load") return { ok: true, data: { account: "2024142085", password: "demo", remember: true } };
+    if (cmd === "cmd_net_auto_get") return { ok: true, data: localStorage.getItem("gzhmubox.netAuto") === "1" };
+    if (cmd === "cmd_net_auto_set") return { ok: true, data: !!(args && args.on) };
     if (cmd === "cmd_net_login") {
       localStorage.setItem("gzhmubox.demoNetPhase", "online");
       return { ok: true, data: "登录成功" };

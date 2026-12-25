@@ -89,7 +89,7 @@ pub struct NetSaved {
     pub remember: bool,
 }
 
-fn client() -> Result<reqwest::blocking::Client, String> {
+pub(crate) fn client() -> Result<reqwest::blocking::Client, String> {
     crate::http::blocking()
         .timeout(Duration::from_secs(6))
         .no_proxy()
@@ -249,8 +249,7 @@ pub fn human_bytes(n: u64) -> String {
     format!("{:.2} GB", f / (KB * KB * KB))
 }
 
-fn get(url: &str) -> Result<String, String> {
-    let c = client()?;
+fn get_with(c: &reqwest::blocking::Client, url: &str) -> Result<String, String> {
     let r = c
         .get(url)
         .send()
@@ -258,14 +257,28 @@ fn get(url: &str) -> Result<String, String> {
     r.text().map_err(|e| e.to_string())
 }
 
+fn get(url: &str) -> Result<String, String> {
+    let c = client()?;
+    get_with(&c, url)
+}
+
 /// 登录。
 pub fn login(account: &str, password: &str) -> Result<LoginOutcome, String> {
+    let c = client()?;
+    login_with_client(&c, account, password)
+}
+
+pub(crate) fn login_with_client(
+    c: &reqwest::blocking::Client,
+    account: &str,
+    password: &str,
+) -> Result<LoginOutcome, String> {
     let url = format!(
         "{GATEWAY}/eportal/portal/login?lang=en&user_account=,0,{}&user_password={}",
         urlencode(account),
         urlencode(password)
     );
-    let raw = get(&url)?;
+    let raw = get_with(c, &url)?;
     Ok(parse_login_response(&raw))
 }
 
@@ -276,11 +289,19 @@ pub fn logout() -> Result<String, String> {
 
 /// 查在线设备（只查自己）。
 pub fn devices(account: &str) -> Result<Vec<OnlineDevice>, String> {
+    let c = client()?;
+    devices_with_client(&c, account)
+}
+
+fn devices_with_client(
+    c: &reqwest::blocking::Client,
+    account: &str,
+) -> Result<Vec<OnlineDevice>, String> {
     let url = format!(
         "{GATEWAY}/eportal/portal/mac/find?user_account={}",
         urlencode(account)
     );
-    let raw = get(&url)?;
+    let raw = get_with(c, &url)?;
     let mut list = parse_devices(&raw);
     // 网关的 is_owner_ip 经常给 0，靠自己网卡上的 IP 认更准。
     let mine = local_ips();
@@ -485,7 +506,14 @@ pub fn gateway_reachable() -> bool {
     else {
         return false;
     };
-    c.get(format!("{GATEWAY}/eportal/")).send().is_ok()
+    gateway_reachable_with(&c)
+}
+
+fn gateway_reachable_with(c: &reqwest::blocking::Client) -> bool {
+    c.get(format!("{GATEWAY}/eportal/"))
+        .timeout(Duration::from_millis(2500))
+        .send()
+        .is_ok()
 }
 
 /// 校园网三态：不在校园网 / 在校园网但没认证 / 已认证在线。
@@ -494,6 +522,24 @@ pub const PHASE_UNAUTHED: &str = "unauthed";
 pub const PHASE_ONLINE: &str = "online";
 
 pub fn status(account: &str) -> NetStatus {
+    let Ok(c) = client() else {
+        return NetStatus {
+            account: account.to_string(),
+            ip: local_ipv4().unwrap_or_default(),
+            ssid: current_ssid(),
+            wifi: wifi_connected(),
+            phase: PHASE_OFF_CAMPUS.to_string(),
+            message: "不在校园网：当前 WiFi 不是校园网，或认证网关不可达".to_string(),
+            ..Default::default()
+        };
+    };
+    status_with_client(account, &c)
+}
+
+pub(crate) fn status_with_client(
+    account: &str,
+    c: &reqwest::blocking::Client,
+) -> NetStatus {
     let mut st = NetStatus {
         account: account.to_string(),
         ip: local_ipv4().unwrap_or_default(),
@@ -502,7 +548,7 @@ pub fn status(account: &str) -> NetStatus {
         phase: PHASE_OFF_CAMPUS.to_string(),
         ..Default::default()
     };
-    if !gateway_reachable() {
+    if !gateway_reachable_with(c) {
         st.message = if !st.ssid.is_empty() {
             format!("不在校园网：当前连的是「{}」", st.ssid)
         } else if st.wifi {
@@ -518,7 +564,7 @@ pub fn status(account: &str) -> NetStatus {
     // 不先要求已经保存学号：没勾「记住」时也应能按本机出口 IP 认出在线身份。
     let mine = local_ips();
     if !account.is_empty() {
-        match devices(account) {
+        match devices_with_client(c, account) {
             Ok(list) => {
                 if let Some(me) = list.iter().find(|d| mine.contains(&d.ip)) {
                     st.online = true;
@@ -545,7 +591,7 @@ pub fn status(account: &str) -> NetStatus {
     // 兜底：loadUserInfo 按源 IP 认人，user_account 留空也能返回本机当前在线的账号。
     // 没记住学号、或设备列表没匹配上本机 IP 时靠它给出真实三态。
     if !st.online {
-        if let Some(info) = online_info_by_ip() {
+        if let Some(info) = online_info_by_ip_with_client(c) {
             st.online = true;
             st.phase = PHASE_ONLINE.to_string();
             st.account = info.account.clone();
@@ -560,8 +606,8 @@ pub fn status(account: &str) -> NetStatus {
 
 /// 用空账号调 loadUserInfo，由服务端按源 IP 返回本机当前的在线身份。
 /// 未认证或接口失败时返回 None，不把它当错误抛给界面。
-fn online_info_by_ip() -> Option<AccountInfo> {
-    match user_info("") {
+fn online_info_by_ip_with_client(c: &reqwest::blocking::Client) -> Option<AccountInfo> {
+    match user_info_with_client(c, "") {
         Ok(info) if !info.account.is_empty() => Some(info),
         _ => None,
     }
@@ -686,13 +732,26 @@ pub fn parse_records(raw: &str) -> Result<Vec<OnlineRecord>, String> {
 
 /// 取页面索引（查流量、查记录前的必要一步）。
 pub fn load_config() -> Result<PageConfig, String> {
-    parse_config(&get(&format!("{GATEWAY}/eportal/portal/page/loadConfig"))?)
+    let c = client()?;
+    load_config_with_client(&c)
+}
+
+fn load_config_with_client(c: &reqwest::blocking::Client) -> Result<PageConfig, String> {
+    parse_config(&get_with(c, &format!("{GATEWAY}/eportal/portal/page/loadConfig"))?)
 }
 
 /// 查本人账户信息（余额、流量）。未认证时会返回「获取用户在线信息数据为空」。
 pub fn user_info(account: &str) -> Result<AccountInfo, String> {
-    let cfg = load_config()?;
-    parse_user_info(&get(&user_info_url(&cfg, account))?)
+    let c = client()?;
+    user_info_with_client(&c, account)
+}
+
+fn user_info_with_client(
+    c: &reqwest::blocking::Client,
+    account: &str,
+) -> Result<AccountInfo, String> {
+    let cfg = load_config_with_client(c)?;
+    parse_user_info(&get_with(c, &user_info_url(&cfg, account))?)
 }
 
 /// 查本人上线记录。
