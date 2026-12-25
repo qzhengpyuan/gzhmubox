@@ -269,7 +269,7 @@
               <label class="kbonly"><input type="checkbox" id="edu-kb-only" checked> 只看本周</label>
               <span class="hint" id="edu-kb-hint"></span>
             </div>
-            <div id="edu-kb-grid"></div>
+            <div class="kbscroll"><div id="edu-kb-grid"></div></div>
             <div id="edu-kb-list" hidden></div>
             <div id="edu-kb-detail" hidden></div>
           </div>
@@ -473,9 +473,11 @@
           <div class="accform">
             <label>学号 <input id="acc-account" type="text" autocomplete="username" placeholder="学号"></label>
             <label>密码 <input id="acc-password" type="password" autocomplete="current-password" placeholder="密码"></label>
-            <label>验证码 <input id="acc-captcha" type="text" autocomplete="off" placeholder="4 位"></label>
-            <img id="acc-capimg" alt="验证码" title="点一下换一张">
-            <button id="btn-acc-cap" class="mini">换一张</button>
+            <div class="caprow">
+              <label>验证码 <input id="acc-captcha" type="text" autocomplete="off" placeholder="4 位"></label>
+              <img id="acc-capimg" alt="验证码" title="点一下换一张">
+              <button id="btn-acc-cap" class="mini">换一张</button>
+            </div>
             <button id="btn-acc-login" class="primary">登录</button>
           </div>
           <div class="accmsg" id="acc-login-msg" hidden></div>
@@ -668,9 +670,11 @@
             <div class="cardline sp"><span>换购套餐</span><span class="hint" id="acc-ex-msg" hidden></span></div>
             <div class="accform">
               <select id="acc-ex-plan"><option value="">（登录后从换购页读取套餐）</option></select>
-              <label>验证码 <input id="acc-ex-captcha" type="text" autocomplete="off" placeholder="4 位"></label>
-              <img id="acc-ex-capimg" alt="验证码" title="点一下换一张">
-              <button id="btn-acc-ex-cap" class="mini">换一张</button>
+              <div class="caprow">
+                <label>验证码 <input id="acc-ex-captcha" type="text" autocomplete="off" placeholder="4 位"></label>
+                <img id="acc-ex-capimg" alt="验证码" title="点一下换一张">
+                <button id="btn-acc-ex-cap" class="mini">换一张</button>
+              </div>
               <button id="btn-acc-exchange" class="primary">换购</button>
             </div>
             <p class="hint">换购从账号余额扣费，立即生效，不可退；验证码看不清就点图换一张。</p>

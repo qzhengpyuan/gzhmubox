@@ -12,6 +12,7 @@ use tauri::Emitter;
 const CHECK_EVERY: Duration = Duration::from_secs(5);
 const RETRY_AFTER_FAIL: Duration = Duration::from_secs(60);
 const RETRY_AFTER_TRANSIENT: Duration = Duration::from_secs(10);
+const RELOGIN_GAP: Duration = Duration::from_secs(30);
 const FLAG_FILE: &str = "net-auto";
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -125,6 +126,7 @@ fn spawn_loop() {
                 match crate::net::login_with_client(&client, account, &cred.password) {
                     Ok(out) if out.ok => {
                         crate::logs::info("net_auto", "掉线自动重登成功");
+                        fail_until = Instant::now() + RELOGIN_GAP;
                         if let Some(app) = APP.get() {
                             let _ = app.emit("net-changed", ());
                         }

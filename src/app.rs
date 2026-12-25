@@ -342,10 +342,7 @@ fn cmd_net_auto_set(on: bool) -> Result<Resp<bool>, String> {
 }
 
 #[tauri::command]
-async fn cmd_net_devices(
-    app: tauri::AppHandle,
-    account: String,
-) -> Result<Resp<Vec<gzhmubox::net::OnlineDevice>>, String> {
+async fn cmd_net_devices(account: String) -> Result<Resp<Vec<gzhmubox::net::OnlineDevice>>, String> {
     // 优先用界面当前填的学号：不勾「记住」也能查设备；没填才回退到保存值。
     let account = if account.trim().is_empty() {
         gzhmubox::cred::get("net").map(|c| c.account).unwrap_or_default()
@@ -360,7 +357,6 @@ async fn cmd_net_devices(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e)?;
-    let _ = app.emit("net-changed", account);
     Ok(ok(list))
 }
 
