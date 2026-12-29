@@ -233,10 +233,21 @@ pub fn campus_direct() -> bool {
     direct_ok()
 }
 
-/// 统一身份认证能不能直接从本机打开：它是校内地址 10.168.198.124，
-/// 校外解析到同一个地址但连不上。认证网关不可达时（热点占用 192.168.12.0/24、
-/// 有线宿舍口、分流代理）靠它判断人在校园网，别把校内误判成校外去走 WebVPN。
+/// 统一身份认证能不能从校内直连：校内地址是 10.168.198.124。
+/// 公网 DNS 也会把 sso.gzhmu.edu.cn 解析到公网并打开登录页（2026-12-29 实测），
+/// 所以不能只看页面能不能打开，必须确认解析结果落在校内网段；否则校外会被
+/// 误判成校内、走直连教务后连不上，验证码通过也报「教务会话没建起来」。
+/// 认证网关不可达时（热点占用 192.168.12.0/24、有线宿舍口、分流代理）靠它判断
+/// 人在校园网，别把校内误判成校外去走 WebVPN。
 pub fn cas_direct() -> bool {
+    use std::net::ToSocketAddrs;
+    let host = SSO.trim_start_matches("https://").trim_end_matches('/');
+    let Ok(addrs) = (host, 443u16).to_socket_addrs() else {
+        return false;
+    };
+    if !addrs.into_iter().any(|a| is_campus_ip(a.ip())) {
+        return false;
+    }
     let Ok(c) = crate::http::blocking()
         .timeout(std::time::Duration::from_millis(2500))
         .no_proxy()
@@ -251,6 +262,13 @@ pub fn cas_direct() -> bool {
     };
     r.status().as_u16() == 200
         && r.text().map(|t| is_cas_login_page(&t)).unwrap_or(false)
+}
+
+fn is_campus_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+        std::net::IpAddr::V6(v6) => v6.is_loopback(),
+    }
 }
 
 /// 页面像不像 CAS 登录表单：WebVPN 的 483 空白页、教务的脚本跳转页都不算。
@@ -942,5 +960,15 @@ mod route_tests {
         assert!(!is_cas_login_page(
             "<script>window.location.href='https://sso.gzhmu.edu.cn/cas/login?service=x'</script>"
         ));
+    }
+
+    #[test]
+    fn public_cas_ip_is_not_campus() {
+        // 校外公网 DNS 现在把 sso.gzhmu.edu.cn 解到公网，不能当成校内
+        assert!(!is_campus_ip("210.38.57.13".parse().unwrap()));
+        assert!(!is_campus_ip("120.236.166.131".parse().unwrap()));
+        assert!(!is_campus_ip("2001:250:3045:4000::13".parse().unwrap()));
+        assert!(is_campus_ip("10.168.198.124".parse().unwrap()));
+        assert!(is_campus_ip("192.168.12.3".parse().unwrap()));
     }
 }

@@ -968,7 +968,7 @@ fn write_portal_cred(c: &PortalCred) -> Result<(), String> {
 /// 这次登录走哪条路：在校内网就走直连，校外才走 WebVPN。
 ///
 async fn edu_direct() -> bool {
-    // 判定只留一处（`sso::campus_direct`）：网关可达、或统一身份认证能直接打开，
+    // 判定只留一处（`sso::campus_direct`）：网关可达、或校内 CAS/教务能直连，
     // 都算校内。只看网关会被热点/宿舍有线口误判，校内走 WebVPN 必然 483。
     tauri::async_runtime::spawn_blocking(gzhmubox::sso::campus_direct)
         .await
